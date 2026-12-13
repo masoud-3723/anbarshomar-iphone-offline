@@ -107,7 +107,7 @@ function renderEntries(){
  if($('moreEntries'))$('moreEntries').onclick=()=>{entryLimit+=30;renderEntries();};
 }
 
-async function saveCount(){if(busy||!selected)return;const scopeId=current.id,pid=selected,r=round,n=qty($('quantity').value);if(current.closed)throw Error('این دوره در مرکز بسته است.');busy=true;$('saveCount').disabled=true;try{const now=new Date().toISOString(),e={id:uid(),deviceId,scopeId,productId:pid,round:r,qtyMilli:n,operator:profile.name,createdAt:now,updatedAt:now,revision:1,syncedRevision:0,changes:[],pending:1};const group=await write(['entries'],(tx,done,stop)=>{const store=tx.objectStore('entries'),req=store.index('scopeProductRound').getAll([scopeId,pid,r]);req.onsuccess=()=>{if(req.result.reduce((n,e)=>n+e.qtyMilli,0)+n>MAX){stop(Error('جمع تعداد بیش از حد مجاز است.'));return;}store.add(e);done([...req.result,e]);};});index.replaceGroup(pid,r,group);busy=false;closeModal();$('search').value='';render();toast('شمارش روی این دستگاه ذخیره شد.');refreshRecent(true);syncAll();}finally{busy=false;if($('saveCount'))$('saveCount').disabled=false;}}
+async function saveCount(){if(busy||!selected)return;const scopeId=current.id,pid=selected,r=round,n=qty($('quantity').value);if(current.closed)throw Error('این دوره در مرکز بسته است.');busy=true;$('saveCount').disabled=true;try{const now=new Date().toISOString(),e={id:uid(),deviceId,scopeId,productId:pid,round:r,qtyMilli:n,operator:profile.name,createdAt:now,updatedAt:now,revision:1,syncedRevision:0,changes:[],pending:1};const group=await write(['entries'],(tx,done,stop)=>{const store=tx.objectStore('entries'),req=store.index('scopeProductRound').getAll([scopeId,pid,r]);req.onsuccess=()=>{if(req.result.reduce((n,e)=>n+e.qtyMilli,0)+n>MAX){stop(Error('جمع تعداد بیش از حد مجاز است.'));return;}store.add(e);done([...req.result,e]);};});index.replaceGroup(pid,r,group);busy=false;closeModal();$('search').value='';render();toast('شمارش روی این دستگاه ذخیره شد.');refreshRecent(true);fastSyncCurrent();}finally{busy=false;if($('saveCount'))$('saveCount').disabled=false;}}
 function editEntry(id){const e=index.entries.get(id);if(!e||busy)return;$('edit-'+id).innerHTML=`<label>تعداد اصلاح‌شده<input id="value-${id}" inputmode="decimal" value="${e.qtyMilli/1000}"></label><button id="correct-${id}" class="primary wide">ذخیرهٔ اصلاح</button>`;$('correct-'+id).onclick=guard(()=>correctEntry(e));}
 async function correctEntry(prior){if(busy)return;if(current?.closed)throw Error('این دوره در مرکز بسته است.');const n=qty($('value-'+prior.id).value);busy=true;try{const group=await write(['entries'],(tx,done,stop)=>{const store=tx.objectStore('entries'),r=store.get(prior.id);r.onsuccess=()=>{const e=r.result;if(!e||e.revision!==prior.revision){stop(Error('این ثبت تغییر کرده؛ فرم را دوباره باز کنید.'));return;}const g=store.index('scopeProductRound').getAll([e.scopeId,e.productId,e.round]);g.onsuccess=()=>{if(g.result.reduce((n,x)=>n+x.qtyMilli,0)-e.qtyMilli+n>MAX){stop(Error('جمع تعداد بیش از حد مجاز است.'));return;}const updated={...e,qtyMilli:n,revision:e.revision+1,updatedAt:new Date().toISOString(),pending:1,changes:[...e.changes,{at:new Date().toISOString(),by:profile.name,from:e.qtyMilli,to:n}]};store.put(updated);done(g.result.map(x=>x.id===e.id?updated:x));};};});index.replaceGroup(prior.productId,prior.round,group);busy=false;render();countModal(prior.productId);toast('همین ثبت اصلاح شد؛ بقیه ثبت‌ها محفوظ‌اند.');syncAll();}finally{busy=false;}}
 function arithmetic(expr){const s=en(expr).replace(/\s/g,'');if(!/^\d+(?:\.\d+)?(?:[+*/-]\d+(?:\.\d+)?)*$/.test(s))throw Error('عبارت ماشین‌حساب کامل نیست.');const p=s.match(/\d+(?:\.\d+)?|[+*/-]/g).map(x=>/^\d/.test(x)?Number(x):x);for(let i=1;i<p.length-1;)if(p[i]==='*'||p[i]==='/'){p.splice(i-1,3,p[i]==='*'?p[i-1]*p[i+1]:p[i-1]/p[i+1]);i=1;}else i+=2;let n=p[0];for(let i=1;i<p.length;i+=2)n=p[i]==='+'?n+p[i+1]:n-p[i+1];if(!Number.isFinite(n)||n<0)throw Error('حاصل باید معتبر و غیرمنفی باشد.');return n;}
@@ -314,7 +314,7 @@ async function init(){
  }));
  nativePicker($('rawFile'),'raw');nativePicker($('packetFile'),'restore');
  try{db=await dbOpen();deviceId=await meta('deviceId');if(!deviceId){deviceId=uid();await meta('deviceId',deviceId);}conns=await meta('connections')||{};$('loginName').value=await meta('lastName')||'';$('startup').hidden=true;$('login').hidden=false;document.documentElement.dataset.appReady='true';}catch(e){$('startup').textContent='حافظهٔ دستگاه باز نشد: '+e.message+'؛ داده‌های برنامه را پاک نکنید.';}
- setInterval(()=>{if(!document.hidden)syncAll();},30000);setInterval(()=>{if(!document.hidden&&profile&&view==='count'&&!busy&&Date.now()>=activityNextAt)refreshRecent();},5000);window.addEventListener('online',()=>{tryPendingConnection();refreshRecent(true);syncAll();});window.addEventListener('offline',()=>{setReachable(false);renderRecent();if(selected)renderEntries();$('connectionStatus').textContent='ذخیره روی گوشی';$('syncStatus').textContent='شمارش ادامه دارد؛ ثبت‌ها پس از اتصال به مرکز ارسال می‌شوند.';});document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshRecent(true);syncAll();}});
+ setInterval(()=>{if(!document.hidden)syncAll();},30000);setInterval(()=>{if(!document.hidden&&profile&&view==='count'&&!busy&&Date.now()>=activityNextAt)refreshRecent();},5000);window.addEventListener('online',()=>{tryPendingConnection();refreshRecent(true);fastSyncCurrent();});window.addEventListener('offline',()=>{setReachable(false);renderRecent();if(selected)renderEntries();$('connectionStatus').textContent='ذخیره روی گوشی';$('syncStatus').textContent='شمارش ادامه دارد؛ ثبت‌ها پس از اتصال به مرکز ارسال می‌شوند.';});document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshRecent(true);fastSyncCurrent();}});
 }
 window.addEventListener('DOMContentLoaded',init);
 
@@ -506,3 +506,170 @@ document.addEventListener('click',guard(async e=>{
   await refreshCatalog(true);renderHome();toast('انبار حذف شد.');
  }
 }));
+
+
+/* === Fast Direct Sync for Simultaneous Counters === */
+let fastSyncBusy=false;
+async function fastSyncCurrent(){
+ if(fastSyncBusy||syncing||!profile||!current?.central||!connection()?.token||navigator.onLine===false)return syncAll();
+ const c=connection();
+ if(current.central.namespace!==c.namespace)return syncAll();
+ const pending=(await read('entries',current.id,'scopeId')).filter(e=>e.pending);
+ if(!pending.length)return;
+ fastSyncBusy=true;
+ try{
+  const cat=await read('catalogs',current.id),list=cat?.products||[];
+  for(let i=0;i<pending.length;i+=50){
+   const res=await rpc('sync',{namespace:c.namespace,deviceId,scopeId:current.central.scopeId,entries:pending.slice(i,i+50),manualProducts:list.filter(p=>p.sourceRow===null)},c.token);
+   await acknowledge(current.id,res.acknowledgements);
+  }
+  const waiting=(await read('entries',1,'pending')).length;
+  $('connectionStatus').textContent=waiting?'ذخیره روی گوشی · '+fmt(waiting)+' در صف':'متصل به مرکز';
+  $('connectionStatus').className='badge'+(waiting?' wait':'');
+  $('syncStatus').textContent=waiting?'شمارش‌ها روی گوشی محفوظ‌اند؛ ارسال ادامه دارد.':'ارسال‌ها تأیید شده‌اند · '+new Date().toLocaleTimeString('fa-IR');
+  refreshRecent(true);
+ }catch(e){
+  syncAll();
+ }finally{fastSyncBusy=false;}
+}
+setInterval(()=>{if(!document.hidden&&profile&&!busy)syncAll();},10000);
+
+
+/* === Clear Sync Feedback & No Silent Skip === */
+$('syncNow').onclick=guard(async()=>{
+ if(!connection()?.token){connect();return;}
+ const btn=$('syncNow');btn.disabled=true;
+ $('syncStatus').textContent='در حال ارسال و هم‌گام‌سازی با مرکز...';
+ try{
+  await fastSyncCurrent();
+  await syncAll();
+  const allPending=(await read('entries',1,'pending'));
+  if(allPending.length){
+   const scs=await read('scopes'),c=connection();
+   const orphanNames=[];
+   for(const p of allPending){
+    const sc=scs.find(x=>x.id===p.scopeId);
+    if(sc&&(!sc.central||sc.central.namespace!==c?.namespace)){
+     if(!orphanNames.includes(sc.warehouseName))orphanNames.push(sc.warehouseName);
+    }
+   }
+   if(orphanNames.length){
+    $('syncStatus').textContent='انبار «'+orphanNames.join('، ')+'» به مرکز جدید وصل نیست؛ از تب فایل، «انتخاب انبار مقصد ارسال» را بزنید.';
+    toast($('syncStatus').textContent);
+   }
+  }
+ }finally{btn.disabled=false;}
+});
+
+
+/* === Rock-Solid Persistent Session & Auto-Reconnect === */
+(function(){
+ const origLogin=login;
+ login=async function(role,connected=false){
+  await origLogin(role,connected);
+  await meta('lastProfile',{role:profile.role,name:profile.name});
+  if(!pendingWorkerSecret&&!connection()?.token){
+   const saved=await meta('savedSecret:'+profile.role);
+   if(saved)pendingWorkerSecret=saved;
+  }
+ };
+ const origConnectSecret=connectSecret;
+ connectSecret=async function(secret){
+  await origConnectSecret(secret);
+  if(profile&&secret)await meta('savedSecret:'+profile.role,secret);
+ };
+ const origManagerConfirm=managerConfirm;
+ managerConfirm=async function(){
+  const secret=$('loginCode').value;
+  await origManagerConfirm();
+  if(secret)await meta('savedSecret:admin',secret);
+ };
+ const origTryPending=tryPendingConnection;
+ tryPendingConnection=async function(){
+  if(!pendingWorkerSecret&&profile){
+   const saved=await meta('savedSecret:'+profile.role);
+   if(saved)pendingWorkerSecret=saved;
+  }
+  return origTryPending();
+ };
+ const origWorkerClick=$('workerLogin').onclick;
+ $('workerLogin').onclick=guard(async()=>{
+  if(!$('loginAdmin').checked){
+   const sec=$('loginCode').value;
+   if(sec)await meta('savedSecret:worker',sec);
+  }
+  return origWorkerClick();
+ });
+ const origLogout=$('logout').onclick;
+ $('logout').onclick=async function(){
+  const r=profile?.role;
+  if(busy){toast('ابتدا عملیات فایل را تمام کنید.');return;}
+  await meta('lastProfile',null);
+  if(r)await meta('savedSecret:'+r,null);
+  return origLogout();
+ };
+ // Auto-restore session on app launch if user did not explicitly log out
+ window.addEventListener('load',()=>{
+  setTimeout(async()=>{
+   try{
+    if(profile||!db)return;
+    const lp=await meta('lastProfile');
+    if(lp&&lp.name&&lp.role){
+     $('loginName').value=lp.name;
+     const savedSec=await meta('savedSecret:'+lp.role);
+     if(savedSec&&lp.role==='worker')pendingWorkerSecret=savedSec;
+     await login(lp.role,false);
+     if(!connection()?.token&&savedSec){
+      try{await connectSecret(savedSec);}catch(ignore){}
+     }else{
+      syncAll();
+     }
+    }
+   }catch(ignore){}
+  },120);
+ });
+})();
+
+
+/* === Admin Team Broadcast Notification === */
+let seenBroadcastId=localStorage.getItem('shomar-seen-broadcast')||'';
+function showBroadcast(b){
+ if(!b||!b.id||b.id===seenBroadcastId)return;
+ seenBroadcastId=b.id;localStorage.setItem('shomar-seen-broadcast',b.id);
+ try{navigator.vibrate?.([200,80,200]);}catch{}
+ if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
+  try{new Notification('پیام مدیر انبارشمار',{body:b.text});}catch{}
+ }
+ modal('📢 پیام مدیر ('+(b.by||'مدیر')+')',`<p style="font-size:15px;line-height:1.9;background:#f4f9fc;padding:14px;border-radius:12px;border:1px solid #dce8f0;margin:0 0 14px;white-space:pre-wrap">${esc(b.text)}</p><button type="button" class="primary wide" id="ackBcBtn">متوجه شدم</button>`);
+ if($('ackBcBtn'))$('ackBcBtn').onclick=()=>closeModal();
+}
+const _origRenderHomeBc=renderHome;
+renderHome=function(){
+ _origRenderHomeBc();
+ if(!profile||view!=='home'||homeCompany||!canManage()||!centerReachable)return;
+ const bar=document.querySelector('.admin-toolbar');
+ if(bar&&!bar.querySelector('[data-home-broadcast]')){
+  const btn=document.createElement('button');btn.type='button';btn.setAttribute('data-home-broadcast','1');btn.textContent='📢 اعلان به تیم';
+  bar.appendChild(btn);
+ }
+};
+document.addEventListener('click',guard(async e=>{
+ if(e.target.closest('[data-home-broadcast]')){
+  const cur=remote?.broadcast?.text||'';
+  const msg=prompt('پیام برای نمایش روی گوشی همه شمارنده‌ها (برای پاک کردن اعلان قبلی خالی بگذارید):',cur);
+  if(msg===null)return;
+  const res=await rpc('broadcastSet',{text:msg.trim()});
+  if(remote)remote.broadcast=res.broadcast;
+  if(res.broadcast)seenBroadcastId=res.broadcast.id;
+  toast(res.broadcast?'پیام برای همه شمارنده‌ها ارسال شد.':'اعلان پاک شد.');
+ }
+}));
+setInterval(async()=>{
+ if(!document.hidden&&profile&&centerReachable&&connection()?.token){
+  try{
+   if(remote?.broadcast)showBroadcast(remote.broadcast);
+   const r=await rpc('broadcastGet',{});
+   if(r?.broadcast)showBroadcast(r.broadcast);
+  }catch{}
+ }
+},10000);
