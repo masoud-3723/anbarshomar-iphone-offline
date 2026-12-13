@@ -267,3 +267,27 @@ dialog{width:min(530px,calc(100vw - 28px));border:1px solid #e7eef2;border-radiu
 
 /* iPhone standalone and explicit file delivery */
 .iphone-status{background:#fff;border:1px solid #d9eae8;border-radius:18px;padding:8px 16px;margin:0 0 18px;color:#456f70;font-size:12px}.iphone-status-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.iphone-status-row>b{flex:1;font-size:12px}.iphone-status button{font-size:12px;min-height:36px;padding:7px 11px}.iphone-status details{margin:2px 0}.iphone-status p{margin:10px 0}.iphone-status summary{font-size:11px}.iphone-status [data-ready=true]{color:#147b66}.iphone-status [data-ready=false]{color:#995b22}.guide-link{display:inline-block;margin-top:8px;color:#087c80}.ready-file-name{overflow-wrap:anywhere;word-break:break-word}.download-file{display:block;padding:12px;text-align:center;border:1px solid #b9deda;border-radius:13px;margin-top:12px;color:#087c80;text-decoration:none}#fileDialog{max-width:540px}.app-header{padding-top:max(15px,env(safe-area-inset-top))}footer{padding-bottom:max(18px,env(safe-area-inset-bottom))}#toast{bottom:max(18px,env(safe-area-inset-bottom))}@media(max-width:600px){input,select,textarea{font-size:16px}.iphone-status{margin-top:4px}.iphone-status-row>b{font-size:11px}}
+
+
+/* === Unified Bespar Web Theme === */
+.login-intro,.dashboard-hero{background:linear-gradient(110deg,#102b48,#184a6a 65%,#166e89)!important;box-shadow:0 16px 36px rgba(16,43,72,.16)!important}
+.dashboard-hero:before,.login-intro:before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 84% 14%,rgba(97,214,227,.21),transparent 34%);pointer-events:none}
+.hero-ornament{display:block!important;opacity:.32!important}
+.hero-ornament span{border-color:rgba(103,219,231,.48)!important}
+.hero-ornament span:nth-child(2){border-color:rgba(255,255,255,.22)!important}
+button.primary{background:#164c43!important;border-color:#164c43!important;color:#fff!important}
+.period-panel{padding:14px 16px;border:1px solid #dce6ec;border-radius:16px;background:#fff;margin-bottom:14px;display:flex;flex-direction:column;gap:10px}
+.period-caption{display:flex;align-items:center;gap:10px}
+.period-caption strong{display:block;font-size:14px;color:#102b48}
+.period-caption small{display:block;font-size:11px;color:#718393}
+.period-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.period-bar select{flex:1;min-width:170px;min-height:42px;border-color:#d6e4ec;background:#f8fbfd;font-weight:650;font-size:13px}
+.period-bar button{min-height:42px;background:#f5f9fc;border-color:#d9e7f0;color:#102b48;font-weight:700;font-size:12px}
+.period-bar button.danger{color:#a9342d;background:#fff5f4;border-color:#f1d0cd}
+.kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.kpi-card{padding:12px 8px;text-align:center;border:1px solid #e3edf1;border-radius:14px;background:#fff}
+.kpi-card b{display:block;font-size:20px;color:#102b48;line-height:1.4}
+.kpi-card span{font-size:11px;color:#718393}
+.company-logo{width:46px;height:46px;object-fit:contain;border-radius:10px;background:#fff;padding:3px;border:1px solid #e3edf1;flex-shrink:0}
+.admin-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.admin-toolbar button{font-size:12px;min-height:40px;padding:7px 12px}
