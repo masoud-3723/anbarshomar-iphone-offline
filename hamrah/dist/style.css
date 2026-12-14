@@ -291,3 +291,5 @@ button.primary{background:#164c43!important;border-color:#164c43!important;color
 .company-logo{width:46px;height:46px;object-fit:contain;border-radius:10px;background:#fff;padding:3px;border:1px solid #e3edf1;flex-shrink:0}
 .admin-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .admin-toolbar button{font-size:12px;min-height:40px;padding:7px 12px}
+
+.ref-choice-grid{display:grid;grid-template-columns:1fr;gap:12px;margin:14px 0}.ref-choice-card{min-height:94px;padding:14px 16px;gap:14px;justify-content:flex-start}.ref-choice-card .choice-logo{width:60px;height:60px;border-radius:13px;padding:6px}.ref-choice-card .choice-symbol{width:60px;height:60px;border-radius:13px;font-size:24px}.ref-choice-card .choice-details strong{font-size:16px}.ref-switch-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.ref-switch-row .hint{margin:0}
