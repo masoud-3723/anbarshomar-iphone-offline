@@ -364,11 +364,26 @@ async function receiveReferences(send,info,c,errors){
  }
 }
 function additionMenu(){
- needScope();const record=companyReference(current.companyName),key=record?referenceKey(record.companyName,record.namespace||''):'',searchIndex=referenceIndexes.get(key)||new InventoryIndex(norm,ident);
+ needScope();
+ const baseNames=['بسپار شیمی','سپید شیمی'];
+ const seen=new Set();const companies=[];
+ for(const name of baseNames){seen.add(norm(name));companies.push(name);}
+ for(const c of allCompanies())if(!seen.has(norm(c.name))){seen.add(norm(c.name));companies.push(c.name);}
+ const cards=companies.map(name=>{
+  const rec=companyReference(name),logo=companyLogoUrl({name}),count=rec?.products?.length||0;
+  return '<button type="button" class="card choice ref-choice-card" data-choose-ref="'+esc(name)+'">'+(logo?'<span class="choice-logo"><img src="'+logo+'" alt="'+esc(name)+'"></span>':'<span class="choice-symbol" aria-hidden="true">'+uiIcon('book')+'</span>')+'<span class="choice-details"><span class="tile-caption">فهرست مرجع کالاها</span><strong>مرجع '+esc(name)+'</strong><small>'+(count?fmt(count)+' کالا':'هنوز دریافت نشده')+'</small></span><span class="arrow" aria-hidden="true">'+uiIcon('arrow')+'</span></button>';
+ }).join('');
+ modal('افزودن کالا','<p class="hint">مرجع موردنظر خود را انتخاب کنید؛ فهرست هر شرکت کاملاً جداست.</p><div class="ref-choice-grid">'+cards+'</div><button id="manualFallback" class="secondary wide">کالای خارج از مرجع · ثبت دستی</button>');
+ $('manualFallback').onclick=manual;
+ for(const btn of $('modalBody').querySelectorAll('[data-choose-ref]'))btn.onclick=()=>openReferenceList(btn.dataset.chooseRef);
+}
+function openReferenceList(companyName){
+ needScope();const record=companyReference(companyName),key=record?referenceKey(record.companyName,record.namespace||''):'',searchIndex=referenceIndexes.get(key)||new InventoryIndex(norm,ident);
  if(record&&!referenceIndexes.has(key)){searchIndex.rebuild(record.products,[]);referenceIndexes.set(key,searchIndex);}
  referencePicker={scopeId:current.id,record,index:searchIndex};
- modal('افزودن کالا', '<p class="hint">مرجع شرکت '+esc(current.companyName)+(record?' · '+fmt(record.products.length)+' کالا':' · هنوز روی گوشی وارد نشده')+'</p>'+(record?.products.length?'<label for="referenceSearch">جست‌وجو در مرجع</label><div class="search-controls"><select id="referenceSearchMode" aria-label="نوع جست‌وجوی مرجع"><option value="name">نام کالا</option><option value="code">کد کالا</option><option value="tag">شماره تگ</option></select><input id="referenceSearch" type="search" placeholder="نام، کد یا تگ کالا…"></div><div id="referenceResults" class="row-list reference-results"></div>':'<p class="hint">از صفحهٔ شرکت، فایل مرجع را وارد کنید؛ بدون اینترنت هم می‌توانید فایل را از گوشی انتخاب کنید.</p>')+'<button id="manualFallback" class="secondary wide">کالای خارج از مرجع · ثبت دستی</button>');
+ modal('افزودن کالا · مرجع '+companyName, '<div class="ref-switch-row"><p class="hint">مرجع '+esc(companyName)+(record?' · '+fmt(record.products.length)+' کالا':' · هنوز روی گوشی وارد نشده')+'</p><button type="button" id="switchReferenceSource" class="plain small">تغییر مرجع</button></div>'+(record?.products.length?'<label for="referenceSearch">جست‌وجو در مرجع '+esc(companyName)+'</label><div class="search-controls"><select id="referenceSearchMode" aria-label="نوع جست‌وجوی مرجع"><option value="name">نام کالا</option><option value="code">کد کالا</option><option value="tag">شماره تگ</option></select><input id="referenceSearch" type="search" placeholder="نام، کد یا تگ کالا…"></div><div id="referenceResults" class="row-list reference-results"></div>':'<p class="hint">از صفحهٔ شرکت، فایل مرجع را وارد کنید؛ بدون اینترنت هم می‌توانید فایل را از گوشی انتخاب کنید.</p>')+'<button id="manualFallback" class="secondary wide">کالای خارج از مرجع · ثبت دستی</button>');
  $('manualFallback').onclick=manual;
+ $('switchReferenceSource').onclick=additionMenu;
  if($('referenceSearch')){$('referenceSearch').oninput=()=>{cancelAnimationFrame(referenceSearchFrame);referenceSearchFrame=requestAnimationFrame(renderReferenceResults);};$('referenceSearchMode').onchange=renderReferenceResults;renderReferenceResults();$('referenceSearch').focus();}
 }
 function renderReferenceResults(){
