@@ -293,3 +293,14 @@ button.primary{background:#164c43!important;border-color:#164c43!important;color
 .admin-toolbar button{font-size:12px;min-height:40px;padding:7px 12px}
 
 .ref-choice-grid{display:grid;grid-template-columns:1fr;gap:12px;margin:14px 0}.ref-choice-card{min-height:94px;padding:14px 16px;gap:14px;justify-content:flex-start}.ref-choice-card .choice-logo{width:60px;height:60px;border-radius:13px;padding:6px}.ref-choice-card .choice-symbol{width:60px;height:60px;border-radius:13px;font-size:24px}.ref-choice-card .choice-details strong{font-size:16px}.ref-switch-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.ref-switch-row .hint{margin:0}
+
+/* === Company Hero/Header Logos & Instant Discrepancy Status === */
+.hero-brand-row{display:flex;align-items:center;gap:16px;margin-top:10px}
+.hero-company-logo{width:66px;height:66px;object-fit:contain;border-radius:16px;background:#fff;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.18);flex:none}
+.warehouse-logo{width:40px;height:40px;object-fit:contain;border-radius:10px;background:#fff;padding:2px}
+.match-box{margin:10px 0 6px;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;text-align:center;border:1px solid transparent}
+.match-box.ok{background:#dcfce7;color:#15803d;border-color:#86efac}
+.match-box.diff{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+.count-badge.match,.recent-number.match{background:#dcfce7!important;color:#15803d!important;border:1px solid #86efac}
+#toast.ok{background:#157347!important;color:#fff!important}
+@media(max-width:600px){.hero-company-logo{width:54px;height:54px;border-radius:14px;padding:4px}}
