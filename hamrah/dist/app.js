@@ -310,9 +310,18 @@ async function init(){
   busy=true;$('resetRawBtn').disabled=true;
   try{
    if(current.central&&centerReachable){
-    const rScope=remote?.scopes?.find(r=>String(r.id)===String(current.central.scopeId));
-    try{await rpc('warehouseDelete',{warehouseId:current.central.scopeId,revision:rScope?.revision||1});}
-    catch(e){if(!/پیدا نشد|حذف/.test(e.message))throw e;}
+    let rScope=remote?.scopes?.find(r=>String(r.id)===String(current.central.scopeId));
+    if(!rScope){try{remote=await rpc('catalog');rScope=remote?.scopes?.find(r=>String(r.id)===String(current.central.scopeId));}catch(e){}}
+    if(rScope){
+     try{await rpc('warehouseDelete',{requestId:uid(),warehouseId:Number(current.central.scopeId),revision:Number(rScope.version||1)});}
+     catch(e){
+      if(/نسخه|معتبر|تغییر/.test(e.message)){
+       remote=await rpc('catalog');
+       rScope=remote?.scopes?.find(r=>String(r.id)===String(current.central.scopeId));
+       if(rScope)await rpc('warehouseDelete',{requestId:uid(),warehouseId:Number(current.central.scopeId),revision:Number(rScope.version||1)});
+      }else if(!/پیدا نشد|حذف|یافت نشد/.test(e.message))throw e;
+     }
+    }
     if(remote?.scopes)remote.scopes=remote.scopes.filter(r=>String(r.id)!==String(current.central.scopeId));
    }
    const sid=current.id;
