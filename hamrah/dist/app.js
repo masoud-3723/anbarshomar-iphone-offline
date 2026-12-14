@@ -281,6 +281,7 @@ async function syncAll(){
  try{let info=await send('catalog');if(profile!==active||connection()!==c||epoch!==catalogEpoch)return;if(info.namespace!==c.namespace)throw Error('شناسه مرکز تغییر کرده است؛ دوباره وارد مرکز شوید.');remote=info;setReachable(true);await cacheRemote();renderCompanies();
   if(active.role==='admin')for(const co of localCompanies.filter(c=>c.pendingPublish)){await send('company',{name:co.name});co.pendingPublish=false;await meta('localCompanies',localCompanies);}
   if(active.role==='admin')await publishReferences(send,c,errors);
+  await receiveReferences(send,info,c,errors);
   for(const s of await read('scopes')){if(profile!==active||connection()!==c)return;if(s.archived||s.mergedInto)continue;try{
    if(s.central&&s.central.namespace!==c.namespace){if((await read('entries',s.id,'scopeId')).some(e=>e.syncedRevision))continue;s.central=null;}
    const cat=await read('catalogs',s.id),list=cat?.products||[];
@@ -369,8 +370,12 @@ let referencePicker=null,referenceSearchFrame=0;
 const referenceKey=(name,namespace='')=>'company-reference:'+namespace+'|'+norm(name);
 const referenceMark=record=>record?String(record.uploadId||'')+'|'+String(record.revision||0)+'|'+String(record.updatedAt||''):'';
 function companyReference(name){
- const local=referenceRecords.get(referenceKey(name)),namespace=connection()?.namespace,central=namespace?referenceRecords.get(referenceKey(name,namespace)):null;
- return local?.preferred?local:central||local||null;
+ const n=norm(name),local=referenceRecords.get(referenceKey(name)),namespace=connection()?.namespace,central=namespace?referenceRecords.get(referenceKey(name,namespace)):null;
+ if(local?.preferred)return local;
+ if(central?.products?.length)return central;
+ if(local?.products?.length)return local;
+ for(const r of referenceRecords.values())if(norm(r.companyName)===n&&r.products?.length)return r;
+ return central||local||null;
 }
 function centralReferenceMeta(name,info=remote){const company=info?.companies?.find(c=>norm(c.name)===norm(name));return company?info.references?.find(x=>String(x.companyId)===String(company.id)):null;}
 async function loadReferences(){referenceRecords.clear();referenceIndexes.clear();const keys=await meta('referenceKeys')||[];for(const key of keys){const value=await meta(key);if(value?.companyName&&Array.isArray(value.products))referenceRecords.set(key,value);}}
@@ -408,19 +413,36 @@ async function receiveReferences(send,info,c,errors){
   catch(e){errors.push(company.name+'، مرجع: '+e.message);}
  }
 }
+async function fetchMissingReferences(quiet=false){
+ const c=connection();if(!c?.token){if(!quiet)toast('ابتدا با کد تیم وارد مرکز شوید.');return false;}
+ if(navigator.onLine===false){if(!quiet)toast('اینترنت قطع است؛ اتصال را بررسی کنید.');return false;}
+ try{
+  const info=await rpc('catalog',{},c.token),errs=[];
+  remote=info;setReachable(true);await cacheRemote();
+  await receiveReferences((action,body={})=>rpc(action,body,c.token),info,c,errs);
+  if(errs.length&&!quiet)toast(errs.join(' · '));
+  return true;
+ }catch(e){if(!quiet)toast(e.message||String(e));return false;}
+}
 function additionMenu(){
  needScope();
  const baseNames=['بسپار شیمی','سپید شیمی'];
  const seen=new Set();const companies=[];
  for(const name of baseNames){seen.add(norm(name));companies.push(name);}
  for(const c of allCompanies())if(!seen.has(norm(c.name))){seen.add(norm(c.name));companies.push(c.name);}
+ const hasToken=!!connection()?.token;
+ const missingAny=companies.some(name=>!(companyReference(name)?.products?.length));
  const cards=companies.map(name=>{
   const rec=companyReference(name),logo=companyLogoUrl({name}),count=rec?.products?.length||0;
-  return '<button type="button" class="card choice ref-choice-card" data-choose-ref="'+esc(name)+'">'+(logo?'<span class="choice-logo"><img src="'+logo+'" alt="'+esc(name)+'"></span>':'<span class="choice-symbol" aria-hidden="true">'+uiIcon('book')+'</span>')+'<span class="choice-details"><span class="tile-caption">فهرست مرجع کالاها</span><strong>مرجع '+esc(name)+'</strong><small>'+(count?fmt(count)+' کالا':'هنوز دریافت نشده')+'</small></span><span class="arrow" aria-hidden="true">'+uiIcon('arrow')+'</span></button>';
+  return '<button type="button" class="card choice ref-choice-card" data-choose-ref="'+esc(name)+'">'+(logo?'<span class="choice-logo"><img src="'+logo+'" alt="'+esc(name)+'"></span>':'<span class="choice-symbol" aria-hidden="true">'+uiIcon('book')+'</span>')+'<span class="choice-details"><span class="tile-caption">فهرست مرجع کالاها</span><strong>مرجع '+esc(name)+'</strong><small>'+(count?fmt(count)+' کالا':(hasToken?'در حال دریافت از مرکز…':'نیاز به ورود با کد تیم'))+'</small></span><span class="arrow" aria-hidden="true">'+uiIcon('arrow')+'</span></button>';
  }).join('');
- modal('افزودن کالا','<p class="hint">مرجع موردنظر خود را انتخاب کنید؛ فهرست هر شرکت کاملاً جداست.</p><div class="ref-choice-grid">'+cards+'</div><button id="manualFallback" class="secondary wide">کالای خارج از مرجع · ثبت دستی</button>');
+ const actionRow=!hasToken&&missingAny?'<button id="refConnectBtn" class="primary wide" style="margin-bottom:8px">ورود با کد تیم و دریافت مرجع‌ها</button>':(hasToken&&missingAny?'<button id="refSyncBtn" class="secondary wide" style="margin-bottom:8px">↻ دریافت مرجع از مرکز</button>':'');
+ modal('افزودن کالا','<p class="hint">مرجع موردنظر خود را انتخاب کنید؛ فهرست هر شرکت کاملاً جداست.</p><div class="ref-choice-grid">'+cards+'</div>'+actionRow+'<button id="manualFallback" class="secondary wide">کالای خارج از مرجع · ثبت دستی</button>');
  $('manualFallback').onclick=manual;
+ if($('refConnectBtn'))$('refConnectBtn').onclick=connect;
+ if($('refSyncBtn'))$('refSyncBtn').onclick=guard(async()=>{const b=$('refSyncBtn');b.disabled=true;b.textContent='در حال دریافت از مرکز…';try{if(await fetchMissingReferences(false)&&$('modal').open)additionMenu();}finally{if($('refSyncBtn'))$('refSyncBtn').disabled=false;}});
  for(const btn of $('modalBody').querySelectorAll('[data-choose-ref]'))btn.onclick=()=>openReferenceList(btn.dataset.chooseRef);
+ if(hasToken&&missingAny&&navigator.onLine!==false){fetchMissingReferences(true).then(ok=>{if(ok&&$('modal').open&&$('modalBody').querySelector('.ref-choice-grid'))additionMenu();});}
 }
 function openReferenceList(companyName){
  needScope();const record=companyReference(companyName),key=record?referenceKey(record.companyName,record.namespace||''):'',searchIndex=referenceIndexes.get(key)||new InventoryIndex(norm,ident);
