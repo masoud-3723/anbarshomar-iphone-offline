@@ -333,6 +333,7 @@ async function init(){
     const nextScope={...current,fileName:'',productCount:0,central:null,publishOnConnect:true};
     tx.objectStore('scopes').put(nextScope);
    });
+   busy=false;
    await refreshScopes(sid);
    $('rawFile').value='';
    renderWarehouseHeader();
