@@ -71,6 +71,32 @@ function renderWarehouseHeader(){
 function activeScopes(){return scopes.filter(s=>!s.archived&&!s.mergedInto&&!hiddenCompanies.includes(norm(s.companyName)));}
 function canManage(){return profile?.role==='admin';}
 function setReachable(value){centerReachable=value;if(profile){renderHome();renderWarehouseHeader();}}
+window.handleAppBack=()=>{
+ if($('modal').open){closeModal();return true;}
+ if(busy||openingWarehouse){toast('ابتدا عملیات جاری را تمام کنید.');return true;}
+ if(!profile)return false;
+ if(view==='files'&&products.length){showTab('count');return true;}
+ if(view==='count'||view==='files'){goHome(current?norm(current.companyName):'');return true;}
+ if(view==='admin'||homeCompany){goHome();return true;}
+ return false;
+};
+async function openWarehouse(id){
+ if(openingWarehouse||busy){toast('در حال بازکردن انبار… کمی صبر کنید.');return;}
+ openingWarehouse=true;
+ if(String(id).startsWith('remote:'))toast('در حال دریافت اطلاعات انبار از مرکز…');
+ try{
+  view=products.length||current?.onsite?'count':'files';
+  await selectScope(id);
+  if(!current){view='home';return;}
+  homeCompany=norm(current.companyName);$('search').value='';
+  showTab(products.length||current.onsite?'count':'files');
+ }catch(e){
+  view='home';throw e;
+ }finally{
+  openingWarehouse=false;
+  if(view==='home')renderHome();
+ }
+}
 function goHome(company=''){if(busy||openingWarehouse){toast('ابتدا عملیات جاری را تمام کنید.');return;}homeCompany=company;showTab('home');}
 const scopeTitle=s=>`${s.companyName} · ${s.warehouseName} · ${s.periodName}`;
 function renderSearch(){const q=$('search').value.trim();if(!q){$('results').innerHTML='<p class="empty">شماره تگ، کد یا نام کالا را جست‌وجو کنید.</p>';return;}const found=index.search(q,$('searchMode').value,41);$('results').innerHTML=found.slice(0,40).map(p=>{const total=index.total(p.id,round),info=discrepancyInfo(p.id,round,0,total),badgeCls=info?.match?'match':total===null?'uncounted':'',badgeTxt=info?.match?'✓ فاقد مغایرت · '+fmt((total||0)/1000):total===null?'شمارش نشده':'جمع این گوشی: '+fmt(total/1000)+(info?' · سیستم: '+fmt(info.sysMilli/1000):'');return`<button type="button" class="product" data-pick="${esc(p.id)}"><div><h3>${esc(p.name)}</h3><div class="meta"><span>تگ: <code>${esc(p.tag||'—')}</code></span><span>کد: <code>${esc(p.code||'—')}</code></span>${p.stock!==''?`<span>موجودی: <code>${esc(p.stock)}</code></span>`:''}</div><span class="count-badge ${badgeCls}">${badgeTxt}</span></div><span class="arrow" aria-hidden="true">${uiIcon('arrow')}</span></button>`;}).join('')||'<p class="empty">کالایی پیدا نشد.</p>';if(found.length>40)$('results').insertAdjacentHTML('beforeend','<p class="hint">۴۰ نتیجه اول؛ عبارت دقیق‌تری وارد کنید.</p>');}
