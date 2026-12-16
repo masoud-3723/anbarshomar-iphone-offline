@@ -144,7 +144,7 @@ function allCompanies(){const names=new Map(),source=[...(remote?.companies||com
 function choices(){
  const available=remote?.scopes||[],list=activeScopes().filter(s=>!s.central||!remote||s.central.namespace!==remote.namespace||available.some(r=>String(r.id)===String(s.central.scopeId)));
  for(const s of available)if(!hiddenCompanies.includes(norm(s.companyName))&&!list.some(l=>l.central?.namespace===remote.namespace&&String(l.central.scopeId)===String(s.id)))list.push({...s,id:'remote:'+s.id,remoteId:s.id});
- return profile?.role==='worker'?list.filter(s=>!s.remoteId||s.productCount>0||s.onsite):list;
+ return list;
 }
 const scopeIdentity=s=>[s.companyName,s.warehouseName,s.periodName].map(norm).join('|');
 function compatibleCatalogs(a,b){const aa=a.filter(p=>p.sourceRow!==null),bb=b.filter(p=>p.sourceRow!==null);if(!aa.length||!bb.length)return true;if(aa.length!==bb.length)return false;const keys=new Map(bb.map(p=>[p.id,p]));return aa.every(p=>{const q=keys.get(p.id);return q&&(!p.code||!q.code||norm(p.code)===norm(q.code));});}
@@ -224,7 +224,7 @@ async function managerConfirm(){
  if(loginBusy)return;const secret=$('loginCode').value,name=$('loginName').value.trim();if(!secret||!name)throw Error('نام و رمز مدیر وب را وارد کنید.');
  loginBusy=true;$('workerLogin').disabled=true;$('workerLogin').textContent='در حال تأیید دسترسی…';
  try{const result=await rpc('login',{role:'admin',name,secret,deviceId},'');await acceptConnection('admin',result);await meta('remote:'+result.namespace,result.catalog);await login('admin',true);}
- catch(e){throw Error(e.status===401?'رمز مدیر وب درست نیست.':'تأیید دسترسی مدیر به اینترنت نیاز دارد؛ برای شمارش بدون اینترنت، تیک مدیر را بردارید.');}
+ catch(e){if(e.status===401)throw Error('رمز مدیر وب درست نیست.');if(navigator.onLine===false)throw Error('تأیید دسترسی مدیر به اینترنت نیاز دارد؛ برای شمارش بدون اینترنت، تیک مدیر را بردارید.');throw Error((e.message||'اتصال به سرور گوگل برقرار نشد.')+' دوباره بزنید.');}
  finally{loginBusy=false;$('workerLogin').disabled=false;$('workerLogin').textContent='ورود به برنامه';}
 }
 async function acceptConnection(role,result){conns[role]={protocol:'inventory-hybrid-v2',url:CENTER,token:result.token,role,namespace:result.namespace};await meta('connections',conns);}
