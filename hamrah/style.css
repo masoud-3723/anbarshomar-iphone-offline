@@ -304,3 +304,21 @@ button.primary{background:#164c43!important;border-color:#164c43!important;color
 .count-badge.match,.recent-number.match{background:#dcfce7!important;color:#15803d!important;border:1px solid #86efac}
 #toast.ok{background:#157347!important;color:#fff!important}
 @media(max-width:600px){.hero-company-logo{width:54px;height:54px;border-radius:14px;padding:4px}}
+
+/* === Warehouse Progress Badge & Live Status Modal === */
+.wh-progress-row{display:flex;align-items:center;gap:8px;margin-top:6px;width:100%}
+.wh-progress{flex:1;height:6px;background:#e2edf3;border-radius:999px;overflow:hidden;min-width:60px}
+.wh-progress-fill{display:block;height:100%;background:linear-gradient(90deg,#16a34a,#15803d);border-radius:999px;transition:width .25s ease}
+.wh-stats-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:#eef6fa;border:1px solid #cde0ec;color:#102b48;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
+.wh-stats-pill.done{background:#dcfce7;border-color:#86efac;color:#15803d}
+.wh-stats-modal-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.wh-stats-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+.wh-stats-kpi{padding:10px 6px;border-radius:12px;border:1px solid #e3edf1;background:#f8fbfd;text-align:center}
+.wh-stats-kpi b{display:block;font-size:17px;color:#102b48}
+.wh-stats-kpi span{font-size:11px;color:#718393}
+.wh-counter-list{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;margin:8px 0 14px}
+.wh-counter-row{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:10px;background:#f5f9fc;border:1px solid #e2edf3;font-size:13px}
+.wh-counter-row strong{color:#102b48}
+.wh-counter-row span{color:#164c43;font-weight:700;font-size:12px}
+.wh-stats-actions{display:flex;gap:8px;margin-top:8px}
+.wh-stats-actions button{flex:1}

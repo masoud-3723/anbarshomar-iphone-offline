@@ -76,7 +76,7 @@ function renderHome(){
  const companies=allCompanies(),company=companies.find(c=>c.id===homeCompany);
  if(homeCompany&&!company)homeCompany='';
  const list=choices().filter(s=>norm(s.companyName)===homeCompany),admin=canManage();
- const cards=company?list.map(s=>`<button class="card choice warehouse-card" data-open-warehouse="${esc(s.id)}" ${openingWarehouse||(s.remoteId&&!centerReachable)?'disabled':''}><span class="choice-symbol" aria-hidden="true">${uiIcon(s.onsite?'onsite':'warehouse')}</span><span class="choice-details"><span class="tile-caption">${esc(s.periodName)}${s.closed?' · بسته':''}</span><strong>${esc(s.warehouseName)}</strong><small>${s.onsite?'پای کار · ':''}${fmt(s.productCount||0)} قلم کالا</small><small class="local-note">${s.remoteId?(!centerReachable?'برای دریافت فایل به مرکز متصل شوید':s.onsite?'شمارش از مرجع شرکت':s.productCount?'دریافت خودکار فایل مدیر':'در انتظار فایل مدیر'):'روی گوشی ذخیره شده · آمادهٔ کار آفلاین'}</small></span><span class="arrow" aria-hidden="true">${uiIcon('arrow')}</span></button>`).join(''):companies.map(c=>`<button class="card choice company-card" data-company="${esc(c.id)}"><span class="choice-symbol" aria-hidden="true">${uiIcon('company')}</span><span class="choice-details"><span class="tile-caption">انتخاب شرکت</span><strong>${esc(c.name)}</strong><small>${fmt(choices().filter(s=>norm(s.companyName)===c.id).length)} انبار</small></span><span class="arrow" aria-hidden="true">${uiIcon('arrow')}</span></button>`).join('');
+ const cards=company?list.map(s=>{const st=getCachedWhStats(s);return `<button class="card choice warehouse-card" data-open-warehouse="${esc(s.id)}" ${openingWarehouse||(s.remoteId&&!centerReachable)?'disabled':''}><span class="choice-symbol" aria-hidden="true">${uiIcon(s.onsite?'onsite':'warehouse')}</span><span class="choice-details"><span class="tile-caption">${esc(s.periodName)}${s.closed?' · بسته':''}</span><strong>${esc(s.warehouseName)}</strong><small>${s.onsite?'پای کار · ':''}${fmt(s.productCount||0)} قلم کالا</small><small class="local-note">${s.remoteId?(!centerReachable?'برای دریافت فایل به مرکز متصل شوید':s.onsite?'شمارش از مرجع شرکت':s.productCount?'دریافت خودکار فایل مدیر':'در انتظار فایل مدیر'):'روی گوشی ذخیره شده · آمادهٔ کار آفلاین'}</small><span class="wh-progress-row"><span class="wh-progress"><span class="wh-progress-fill" data-wh-fill="${esc(s.id)}" style="width:${st.percent}%"></span></span><span class="wh-stats-pill${st.percent>=100&&st.total>0?' done':''}" role="button" tabindex="0" data-wh-stats="${esc(s.id)}">📊 ${fmt(st.percent)}٪ · آمار زنده</span></span></span><span class="arrow" aria-hidden="true">${uiIcon('arrow')}</span></button>`;}).join(''):companies.map(c=>`<button class="card choice company-card" data-company="${esc(c.id)}"><span class="choice-symbol" aria-hidden="true">${uiIcon('company')}</span><span class="choice-details"><span class="tile-caption">انتخاب شرکت</span><strong>${esc(c.name)}</strong><small>${fmt(choices().filter(s=>norm(s.companyName)===c.id).length)} انبار</small></span><span class="arrow" aria-hidden="true">${uiIcon('arrow')}</span></button>`).join('');
  $('homeContent').innerHTML=`${company?'<div class="breadcrumb"><button class="plain" data-home-companies>شرکت‌ها</button><span>/ '+esc(company.name)+'</span></div>':''}<section class="dashboard-hero"><div class="hero-content"><span class="hero-eyebrow">${uiIcon('check')} همراهِ شمارش شما</span><h1>${company?esc(company.name):'همهٔ انبارها، یک‌جا.'}</h1><p>${company?'انبار موردنظر را انتخاب کنید و شمارش را ادامه دهید.':'شرکت را انتخاب کنید؛ سپس وارد انبار موردنظر شوید.'}</p>${inventoryCues}</div><div class="hero-ornament" aria-hidden="true"><span></span><span></span></div></section>${company?referencePanel(company.name):''}<section class="selection-block"><div class="topline"><div><p class="eyebrow">${company?'مرحلهٔ ۲ از ۲':'مرحلهٔ ۱ از ۲'}</p><h2>${company?'انتخاب انبار':'انتخاب شرکت'}</h2></div>${admin?'<div class="actions"><button class="primary" '+(company?'data-home-new':'data-home-add-company')+'>'+(company?'+ افزودن انبار':'مدیریت شرکت‌ها')+'</button></div>':''}</div><div class="grid">${cards}</div>${!cards?'<div class="empty">'+(company?'هنوز انباری برای این شرکت وجود ندارد.':admin?'ابتدا شرکت و سپس انبار را اضافه کنید.':'هنوز انبار آماده‌ای توسط مدیر منتشر نشده است.')+'</div>':''}</section>`;
  if($('referenceRawFile')){const input=$('referenceRawFile'),owner=company.name;input.onchange=()=>{if(input.files[0])referenceFiles.set(norm(owner),input.files[0]);};nativePicker(input,'raw');}
 }
@@ -368,7 +368,7 @@ async function init(){
  $('logout').onclick=()=>{if(busy){toast('ابتدا عملیات فایل را تمام کنید.');return;}profile=null;remote=null;current=null;homeCompany='';pendingWorkerSecret='';centerReachable=false;$('loginAdmin').checked=false;$('loginAdmin').onchange();$('workerCode').textContent='';$('workspace').hidden=true;$('login').hidden=false;$('connectionStatus').textContent='حافظهٔ گوشی';};
  $('companySelect').onchange=guard(async()=>{renderScopeOptions();await selectScope('');});$('localScope').onchange=guard(async()=>{const prior=current?.id||'';try{await selectScope($('localScope').value);}catch(e){renderScopeOptions(prior);throw e;}});$('round').onchange=()=>{round=Number($('round').value);render();refreshRecent();};$('search').oninput=()=>{cancelAnimationFrame(searchFrame);searchFrame=requestAnimationFrame(renderSearch);};$('searchMode').onchange=()=>{const mode=$('searchMode').value;$('search').placeholder=mode==='tag'?'شماره تگ…':mode==='code'?'کد کالا…':'نام کالا…';$('search').inputMode=mode==='tag'?'numeric':'text';renderSearch();};$('search').inputMode='numeric';$('manualBtn').onclick=guard(additionMenu);$('newLocal').onclick=newLocal;$('importRaw').onclick=guard(()=>beginImport('local'));$('exportLocal').onclick=guard(()=>exportExcel(false));$('exportCentral').onclick=guard(()=>exportExcel(true));$('exportPacket').onclick=guard(packetExport);$('centerLogin').onclick=connect;$('syncNow').onclick=guard(async()=>{if(!connection()?.token){connect();return;}refreshRecent(true);await syncAll();});
  $('adminCompany').onchange=renderAdminLists;$('addCompany').onclick=guard(addCompany);$('addWarehouse').onclick=newLocal;$('useAdminWarehouse').onclick=guard(async()=>{const id=$('adminWarehouse').value;if(!id)throw Error('انبار را انتخاب کنید.');await selectScope(id);showTab('files');});$('showWorkerCode').onclick=guard(async()=>{$('workerCode').textContent=(await rpc('workerCode')).code;});$('importPacket').onclick=guard(packetImport);$('chooseDestination').onclick=guard(chooseDestination);
- document.body.addEventListener('click',guard(async e=>{const pick=e.target.closest('[data-pick]'),edit=e.target.closest('[data-edit]'),calc=e.target.closest('[data-calc]');const company=e.target.closest('[data-company]'),wh=e.target.closest('[data-open-warehouse]');if(company){homeCompany=company.dataset.company;$('companySelect').value=homeCompany;$('adminCompany').value=homeCompany;renderScopeOptions();renderAdminLists();showTab('home');}if(wh)await openWarehouse(wh.dataset.openWarehouse);if(e.target.closest('[data-home-companies]'))goHome();if(e.target.closest('[data-home-new]'))newLocal();if(e.target.closest('[data-home-add-company]'))await addCompany();if(pick){const pid=await ensureRecentProduct(pick.dataset.pick);countModal(pid||pick.dataset.pick);}if(edit)editEntry(edit.dataset.edit);if(calc){const v=calc.dataset.calc,s=$('calcScreen').textContent;$('calcScreen').textContent=v==='C'?'0':v==='←'?s.slice(0,-1)||'0':v==='='?String(Math.round(arithmetic(s)*1000)/1000):s==='0'&&/\d/.test(v)?v:s+v;}}));
+ document.body.addEventListener('click',guard(async e=>{const pick=e.target.closest('[data-pick]'),edit=e.target.closest('[data-edit]'),calc=e.target.closest('[data-calc]');const whStats=e.target.closest('[data-wh-stats]');if(whStats){e.preventDefault();e.stopPropagation();await openWarehouseStats(whStats.dataset.whStats);return;}const company=e.target.closest('[data-company]'),wh=e.target.closest('[data-open-warehouse]');if(company){homeCompany=company.dataset.company;$('companySelect').value=homeCompany;$('adminCompany').value=homeCompany;renderScopeOptions();renderAdminLists();showTab('home');}if(wh)await openWarehouse(wh.dataset.openWarehouse);if(e.target.closest('[data-home-companies]'))goHome();if(e.target.closest('[data-home-new]'))newLocal();if(e.target.closest('[data-home-add-company]'))await addCompany();if(pick){const pid=await ensureRecentProduct(pick.dataset.pick);countModal(pid||pick.dataset.pick);}if(edit)editEntry(edit.dataset.edit);if(calc){const v=calc.dataset.calc,s=$('calcScreen').textContent;$('calcScreen').textContent=v==='C'?'0':v==='←'?s.slice(0,-1)||'0':v==='='?String(Math.round(arithmetic(s)*1000)/1000):s==='0'&&/\d/.test(v)?v:s+v;}}));
  document.body.addEventListener('toggle',e=>{if(e.target.matches?.('[data-reference-company]')){const n=norm(e.target.dataset.referenceCompany);e.target.open?referencePanelsOpen.add(n):referencePanelsOpen.delete(n);}},true);
  document.body.addEventListener('change',e=>{if(e.target.id==='referenceRawFile'){const file=e.target.files[0];if(file)referenceFiles.set(norm(e.target.dataset.referenceOwner),file);}});
  document.body.addEventListener('click',guard(async e=>{
@@ -518,7 +518,7 @@ function renderHome(){
  const adminToolbar=admin&&!company?`<div class="admin-toolbar"><button type="button" class="primary" data-home-add-company>+ افزودن شرکت</button>${centerReachable?'<button type="button" data-home-onsite-both>+ انبار پای کار هر دو شرکت</button><button type="button" data-home-worker-code>کد شمارنده‌ها</button>':''}${centerReachable&&curP?'<button type="button" data-home-export-period>خروجی کل این دوره</button>':''}</div>`:(admin&&company?`<div class="admin-toolbar"><button type="button" class="primary" data-home-new>+ افزودن انبار</button></div>`:'');
  $('homeContent').innerHTML=`${company?'<div class="breadcrumb"><button class="plain" data-home-companies>شرکت‌ها</button><span>/ '+esc(company.name)+'</span></div>':''}<section class="dashboard-hero"><div class="hero-content"><span class="hero-eyebrow">${uiIcon('check')} سامانه شمارش انبار</span><div class="hero-brand-row">${company&&companyLogoUrl(company)?`<img class="hero-company-logo" src="${companyLogoUrl(company)}" alt="${esc(company.name)}">`:''}<div><h1>${company?esc(company.name):'داده‌های انبار، در یک نگاه.'}</h1><p>${company?'انبار موردنظر را انتخاب کنید و شمارش را ادامه دهید.':'مدیریت دقیق شمارش، خروجی اکسل و دوره‌های انبارگردانی برای هر دو شرکت.'}</p></div></div>${company?'':inventoryCues}</div><div class="hero-ornament" aria-hidden="true"><span></span><span></span></div></section>${periodPanel}${kpiPanel}${company?referencePanel(company.name):''}<section class="selection-block"><div class="topline"><div><p class="eyebrow">${company?'مرحلهٔ ۲ از ۲':'مرحلهٔ ۱ از ۲'}</p><h2>${company?'انتخاب انبار':'انتخاب شرکت'}</h2></div>${adminToolbar}</div><div class="grid">${cards}</div>${!cards?'<div class="empty">'+(company?'هنوز انباری برای این شرکت در این دوره وجود ندارد.':admin?'ابتدا شرکت و سپس انبار را اضافه کنید.':'هنوز انبار آماده‌ای توسط مدیر منتشر نشده است.')+'</div>':''}</section>`;
  if($('referenceRawFile')){const input=$('referenceRawFile'),owner=company.name;input.onchange=()=>{if(input.files[0])referenceFiles.set(norm(owner),input.files[0]);};nativePicker(input,'raw');}
- if($('homePeriodSelect'))$('homePeriodSelect').onchange=e=>{selectedPeriodId=e.target.value;localStorage.setItem('shomar-selected-period',selectedPeriodId);renderHome();};
+ if($('homePeriodSelect'))$('homePeriodSelect').onchange=e=>{selectedPeriodId=e.target.value;localStorage.setItem('shomar-selected-period',selectedPeriodId);renderHome();};if(company&&list.length)warmWarehouseStats(list);
 }
 document.addEventListener('click',guard(async e=>{
  if(e.target.closest('#homeNewPeriod')){
@@ -764,3 +764,204 @@ setInterval(async()=>{
   }catch{}
  }
 },10000);
+
+
+/* === Live Warehouse Progress & Counter Status Summary === */
+const whStatsCache=new Map();
+let periodSnapCache={periodId:'',at:0,data:null},whStatsWarming=false;
+
+function scopeStatsKey(s){
+ if(!s)return '';
+ const sid=s.central?.scopeId||s.remoteId||'';
+ if(sid)return 'c:'+String(sid);
+ return 'l:'+String(s.id);
+}
+function getCachedWhStats(s){
+ const key=scopeStatsKey(s),cached=whStatsCache.get(key);
+ if(cached)return cached;
+ const total=Number(s.productCount||0);
+ const counted=Number(s.countedCount||0);
+ const remaining=Math.max(0,total-counted);
+ const percent=total>0?Math.min(100,Math.round((counted/total)*100)):(counted>0?100:0);
+ return {total,counted,remaining,percent,totalEntries:counted,counters:[],live:false,at:0};
+}
+function applyWhBadgeDOM(s,st){
+ const pill=document.querySelector('[data-wh-stats="'+CSS.escape(String(s.id))+'"]');
+ const fill=document.querySelector('[data-wh-fill="'+CSS.escape(String(s.id))+'"]');
+ if(pill){
+  pill.textContent='📊 '+fmt(st.percent)+'٪ · آمار زنده';
+  pill.classList.toggle('done',st.percent>=100&&st.total>0);
+ }
+ if(fill)fill.style.width=st.percent+'%';
+}
+async function computeLocalWhStats(s){
+ const countedSet=new Set();
+ const counterMap=new Map();
+ let totalEntries=0;
+ const addEntry=(pid,op,qtyM)=>{
+  if(!pid)return;
+  if(qtyM!==null&&qtyM!==undefined)countedSet.add(String(pid));
+  const who=norm(op||profile?.name||'شمارشگر')||'شمارشگر';
+  let rec=counterMap.get(who);
+  if(!rec){rec={name:who,products:new Set(),entries:0};counterMap.set(who,rec);}
+  rec.products.add(String(pid));
+  rec.entries++;
+  totalEntries++;
+ };
+ if(db&&!String(s.id).startsWith('remote:')){
+  try{
+   const localEntries=await read('entries',s.id,'scopeId');
+   for(const e of localEntries)addEntry(e.productId,e.operator,e.qtyMilli);
+  }catch{}
+  for(const r of [1,2,3]){
+   const rc=recentCache.get(recentKey(s.id,r));
+   if(rc?.entries){
+    for(const e of rc.entries)addEntry(e.productId,e.operator,e.qtyMilli);
+   }
+  }
+ }
+ let total=Number(s.productCount||0);
+ if(db&&!total&&!String(s.id).startsWith('remote:')){
+  try{const cat=await read('catalogs',s.id);total=cat?.products?.length||0;}catch{}
+ }
+ const counted=countedSet.size;
+ const remaining=Math.max(0,total-counted);
+ const percent=total>0?Math.min(100,Math.round((counted/total)*100)):(counted>0?100:0);
+ const counters=Array.from(counterMap.values()).map(c=>({name:c.name,items:c.products.size,entries:c.entries})).sort((a,b)=>b.items-a.items||b.entries-a.entries);
+ return {total,counted,remaining,percent,totalEntries,counters,live:false,at:Date.now()};
+}
+async function fetchPeriodSnapCached(force=false){
+ const p=currentPeriodObj();
+ if(!p||!centerReachable||!connection()?.token||navigator.onLine===false)return null;
+ const now=Date.now();
+ if(!force&&periodSnapCache.periodId===String(p.id)&&now-periodSnapCache.at<30000&&periodSnapCache.data)return periodSnapCache.data;
+ try{
+  const snap=await rpc('exportPeriod',{periodId:Number(p.id)},connection().token,20000);
+  if(snap?.warehouses){periodSnapCache={periodId:String(p.id),at:Date.now(),data:snap};return snap;}
+ }catch{}
+ return null;
+}
+async function fetchLiveWhStats(s,force=false){
+ const base=await computeLocalWhStats(s);
+ const sid=s.central?.scopeId||s.remoteId||'';
+ const key=scopeStatsKey(s);
+ if(!sid||!centerReachable||!connection()?.token||navigator.onLine===false){
+  whStatsCache.set(key,base);
+  return base;
+ }
+ const snap=await fetchPeriodSnapCached(force);
+ let total=base.total,counted=base.counted,live=false;
+ if(snap?.warehouses){
+  const w=snap.warehouses.find(x=>String(x.id)===String(sid))||snap.warehouses.find(x=>{const cn=(remote?.companies||[]).find(c=>String(c.id)===String(x.company_id))?.name||x.companyName||'';return cn&&norm(cn)===norm(s.companyName)&&norm(x.name)===norm(s.warehouseName);});
+  if(w&&Array.isArray(w.products)){
+   total=w.products.length||total;
+   let serverCounted=0;
+   for(const x of w.products){
+    if(Array.isArray(x.counts)&&x.counts.some(v=>v!==null&&v!==undefined&&Number(v)!==0))serverCounted++;
+   }
+   counted=Math.max(serverCounted,base.counted);
+   live=true;
+  }
+ }
+ // Fetch per-counter breakdown from live activity across rounds 1..3
+ const counterMap=new Map();
+ const countedActivitySet=new Set();
+ const addCounter=(pid,op)=>{
+  if(!pid)return;
+  countedActivitySet.add(String(pid));
+  const who=norm(op||'شمارشگر')||'شمارشگر';
+  let rec=counterMap.get(who);
+  if(!rec){rec={name:who,products:new Set(),entries:0};counterMap.set(who,rec);}
+  rec.products.add(String(pid));
+  rec.entries++;
+ };
+ try{
+  const tok=connection().token;
+  const acts=await Promise.allSettled([1,2,3].map(r=>rpc('activity',{scopeId:sid,round:r,recentRevision:-1,deviceId},tok,15000)));
+  for(const a of acts){
+   if(a.status==='fulfilled'&&Array.isArray(a.value?.recent)){
+    live=true;
+    for(const e of a.value.recent)addCounter(e.productId||e.code||e.name,e.operator);
+   }
+  }
+ }catch{}
+ // Merge local pending/saved entries so unsynced counts on this device are never missed
+ if(db&&!String(s.id).startsWith('remote:')){
+  try{
+   const localEntries=await read('entries',s.id,'scopeId');
+   for(const e of localEntries)addCounter(e.productId,e.operator||profile?.name);
+  }catch{}
+ }
+ if(!snap?.warehouses&&countedActivitySet.size>counted)counted=countedActivitySet.size;
+ const counters=counterMap.size?Array.from(counterMap.values()).map(c=>({name:c.name,items:c.products.size,entries:c.entries})).sort((a,b)=>b.items-a.items||b.entries-a.entries):base.counters;
+ const remaining=Math.max(0,total-counted);
+ const percent=total>0?Math.min(100,Math.round((counted/total)*100)):(counted>0?100:0);
+ const result={total,counted,remaining,percent,totalEntries:Math.max(base.totalEntries,counted),counters,live,at:Date.now()};
+ whStatsCache.set(key,result);
+ applyWhBadgeDOM(s,result);
+ return result;
+}
+async function warmWarehouseStats(list){
+ if(whStatsWarming||!list?.length)return;
+ whStatsWarming=true;
+ try{
+  for(const s of list){
+   const st=await computeLocalWhStats(s);
+   const key=scopeStatsKey(s);
+   const prev=whStatsCache.get(key);
+   if(!prev||!prev.live||st.counted>prev.counted){
+    whStatsCache.set(key,st);
+    applyWhBadgeDOM(s,st);
+   }
+  }
+  const snap=await fetchPeriodSnapCached(false);
+  if(snap?.warehouses){
+   for(const s of list){
+    const sid=s.central?.scopeId||s.remoteId||'';
+    const w=snap.warehouses.find(x=>String(x.id)===String(sid))||snap.warehouses.find(x=>{const cn=(remote?.companies||[]).find(c=>String(c.id)===String(x.company_id))?.name||x.companyName||'';return cn&&norm(cn)===norm(s.companyName)&&norm(x.name)===norm(s.warehouseName);});
+    if(w&&Array.isArray(w.products)){
+     const total=w.products.length||Number(s.productCount||0);
+     let serverCounted=0;
+     for(const x of w.products){
+      if(Array.isArray(x.counts)&&x.counts.some(v=>v!==null&&v!==undefined&&Number(v)!==0))serverCounted++;
+     }
+     const prev=getCachedWhStats(s);
+     const counted=Math.max(serverCounted,prev.counted||0);
+     const remaining=Math.max(0,total-counted);
+     const percent=total>0?Math.min(100,Math.round((counted/total)*100)):(counted>0?100:0);
+     const merged={...prev,total,counted,remaining,percent,live:true,at:Date.now()};
+     whStatsCache.set(scopeStatsKey(s),merged);
+     applyWhBadgeDOM(s,merged);
+    }
+   }
+  }
+ }catch{}finally{whStatsWarming=false;}
+}
+function renderWhStatsBody(s,st,loading=false){
+ const logo=companyLogoUrl({name:s.companyName});
+ const rows=st.counters.length?st.counters.map(c=>`<div class="wh-counter-row"><strong>${esc(c.name)}</strong><span>${fmt(c.items)} کالا (${fmt(c.entries)} ثبت)</span></div>`).join(''):`<p class="hint" style="margin:6px 0">${loading?'در حال دریافت فهرست شمارشگرها...':'هنوز شمارشی ثبت نشده است.'}</p>`;
+ return `<div class="wh-stats-modal-head">${logo?`<img class="warehouse-logo" src="${logo}" alt="${esc(s.companyName)}">`:''}<div><div style="font-size:12px;color:#718393">${esc(s.companyName)} · ${esc(s.periodName||'دوره فعال')}</div><strong style="font-size:16px;color:#102b48">${esc(s.warehouseName)}</strong></div></div><div class="wh-progress-row" style="margin:6px 0 4px"><div class="wh-progress" style="height:10px"><span class="wh-progress-fill" style="width:${st.percent}%"></span></div><strong style="font-size:14px;color:#15803d">${fmt(st.percent)}٪</strong></div><div class="wh-stats-kpis"><div class="wh-stats-kpi"><b>${fmt(st.total)}</b><span>کل اقلام</span></div><div class="wh-stats-kpi"><b style="color:#15803d">${fmt(st.counted)}</b><span>شمارش‌شده</span></div><div class="wh-stats-kpi"><b style="color:#92400e">${fmt(st.remaining)}</b><span>شمارش‌نشده</span></div></div><div style="font-size:13px;font-weight:700;color:#102b48;margin-bottom:4px">عملکرد شمارشگرها ${loading?'<small style="font-weight:400;color:#718393"> (در حال بروزرسانی زنده...)</small>':st.live?'<small style="font-weight:400;color:#15803d"> (زنده)</small>':'<small style="font-weight:400;color:#718393"> (حافظه گوشی)</small>'}</div><div class="wh-counter-list">${rows}</div><div class="wh-stats-actions"><button type="button" id="whStatsRefresh">↻ بروزرسانی زنده</button><button type="button" class="primary" id="whStatsOpen">ورود به انبار</button></div>`;
+}
+async function openWarehouseStats(id){
+ const s=choices().find(x=>String(x.id)===String(id));
+ if(!s)return;
+ const initial=getCachedWhStats(s);
+ modal('خلاصه وضعیت انبار',`<div id="whStatsMount">${renderWhStatsBody(s,initial,centerReachable&&navigator.onLine!==false)}</div>`);
+ const bindActions=()=>{
+  const rf=$('whStatsRefresh'),op=$('whStatsOpen');
+  if(rf)rf.onclick=guard(async()=>{
+   rf.disabled=true;rf.textContent='در حال دریافت...';
+   const fresh=await fetchLiveWhStats(s,true);
+   if($('whStatsMount')){$('whStatsMount').innerHTML=renderWhStatsBody(s,fresh,false);bindActions();}
+  });
+  if(op)op.onclick=guard(async()=>{closeModal();await openWarehouse(s.id);});
+ };
+ bindActions();
+ try{
+  const fresh=await fetchLiveWhStats(s,true);
+  if($('modal')?.open&&$('whStatsMount')){
+   $('whStatsMount').innerHTML=renderWhStatsBody(s,fresh,false);
+   bindActions();
+  }
+ }catch{}
+}
