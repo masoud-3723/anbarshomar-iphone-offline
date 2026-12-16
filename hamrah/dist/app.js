@@ -630,7 +630,9 @@ async function fastSyncCurrent(){
   $('syncStatus').textContent=waiting?'شمارش‌ها روی گوشی محفوظ‌اند؛ ارسال ادامه دارد.':'ارسال‌ها تأیید شده‌اند · '+new Date().toLocaleTimeString('fa-IR');
   refreshRecent(true);
  }catch(e){
+  fastSyncBusy=false;
   syncAll();
+  return;
  }finally{fastSyncBusy=false;}
 }
 // unified 20s sync timer above
@@ -687,11 +689,6 @@ $('syncNow').onclick=guard(async()=>{
   }
   return origTryPending();
  };
- const origWorkerClick=$('workerLogin').onclick;
- $('workerLogin').onclick=guard(async()=>{
-  if(!$('loginAdmin').checked)await meta('savedSecret:worker',AUTO_TEAM_CODE);
-  return origWorkerClick();
- });
  const origLogout=$('logout').onclick;
  $('logout').onclick=async function(){
   const r=profile?.role;
@@ -700,10 +697,11 @@ $('syncNow').onclick=guard(async()=>{
   if(r)await meta('savedSecret:'+r,null);
   return origLogout();
  };
- // Auto-restore session on app launch if user did not explicitly log out
+ // Auto-restore session on app launch (waits for IndexedDB ready on slower phones)
  window.addEventListener('load',()=>{
-  setTimeout(async()=>{
+  (async()=>{
    try{
+    for(let i=0;i<80&&!db;i++)await new Promise(r=>setTimeout(r,50));
     if(profile||!db)return;
     await meta('savedSecret:admin',null);
     const lp=await meta('lastProfile');
@@ -718,7 +716,7 @@ $('syncNow').onclick=guard(async()=>{
      }
     }
    }catch(ignore){}
-  },120);
+  })();
  });
 })();
 
@@ -727,6 +725,7 @@ $('syncNow').onclick=guard(async()=>{
 let seenBroadcastId=localStorage.getItem('shomar-seen-broadcast')||'';
 function showBroadcast(b){
  if(!b||!b.id||b.id===seenBroadcastId||/بچه\s*قشنگ/.test(String(b.text||'')))return;
+ if(busy||$('modal')?.open)return;
  seenBroadcastId=b.id;localStorage.setItem('shomar-seen-broadcast',b.id);
  try{navigator.vibrate?.([200,80,200]);}catch{}
  if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
@@ -757,7 +756,7 @@ document.addEventListener('click',guard(async e=>{
  }
 }));
 setInterval(async()=>{
- if(!document.hidden&&profile&&centerReachable&&connection()?.token){
+ if(!document.hidden&&navigator.onLine!==false&&profile&&centerReachable&&connection()?.token){
   try{
    if(remote?.broadcast)showBroadcast(remote.broadcast);
    const r=await rpc('broadcastGet',{});

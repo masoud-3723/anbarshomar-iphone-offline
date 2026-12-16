@@ -1,13 +1,13 @@
 'use strict';
 const VERSION='3.6';
-const MANIFEST_SHA='96abbb3abc9582f346c39b7cc5b6452b5bc46b6c3c0979e5d2d0bcdfaa49fe39';
+const MANIFEST_SHA='0bd204856a8857e90a9205905aebbd5bf7feff336e437eb03de90abbdd4085c0';
 const PREFIX='anbar-hamrah-iphone-'+btoa(self.registration.scope).replace(/[^a-zA-Z0-9]/g,'')+'-';
 const CACHE=PREFIX+MANIFEST_SHA.slice(0,16);
 const ASSETS=["index.html", "style.css", "app.js", "inventory-index.js", "excel-worker.js", "file-save.js", "font.ttf", "offline-setup.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "warehouse.svg", "README-fa.txt", "LICENSES.txt"];
 const assetURL=name=>new URL(name,self.registration.scope).href;
 const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 self.addEventListener('install',event=>event.waitUntil((async()=>{
- const response=await fetch(assetURL('offline-assets.json'),{cache:'no-store',credentials:'same-origin'});
+ let response=await fetch(assetURL('offline-assets.json'),{cache:'no-store',credentials:'same-origin'}).catch(()=>null);if(!response||!response.ok)response=await fetch(assetURL('offline-assets.json'),{cache:'no-store',credentials:'same-origin'});
  if(!response.ok)throw Error('Offline asset manifest is unavailable');
  const bytes=await response.arrayBuffer();
  if(await sha(bytes)!==MANIFEST_SHA)throw Error('Offline manifest does not match this release');
