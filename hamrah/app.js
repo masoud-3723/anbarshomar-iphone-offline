@@ -870,32 +870,45 @@ async function fetchLiveWhStats(s,force=false){
    live=true;
   }
  }
- // Fetch per-counter breakdown from live activity across rounds 1..3
+ // Merge per-counter breakdown from live activity (rounds 1..3), recentCache, and local IndexedDB
  const counterMap=new Map();
  const countedActivitySet=new Set();
- const addCounter=(pid,op)=>{
+ const seenEntryKeys=new Set();
+ const addCounter=(pid,op,eid='',r=1)=>{
   if(!pid)return;
   countedActivitySet.add(String(pid));
   const who=norm(op||'شمارشگر')||'شمارشگر';
+  const ek=eid?('id:'+eid):(String(pid)+'|'+r+'|'+who);
+  if(seenEntryKeys.has(ek))return;
+  seenEntryKeys.add(ek);
   let rec=counterMap.get(who);
   if(!rec){rec={name:who,products:new Set(),entries:0};counterMap.set(who,rec);}
   rec.products.add(String(pid));
   rec.entries++;
  };
- try{
-  const tok=connection().token;
-  const act=await rpc('activity',{scopeId:sid,round:1,recentRevision:-1,deviceId},tok);
-  if(Array.isArray(act?.recent)){
-   live=true;
-   for(const e of act.recent)addCounter(e.productId||e.code||e.name,e.operator);
+ const tok=connection()?.token;
+ if(tok){
+  for(const r of [1,2,3]){
+   try{
+    const act=await rpc('activity',{scopeId:sid,round:r,recentRevision:-1,deviceId},tok);
+    if(Array.isArray(act?.recent)){
+     live=true;
+     for(const e of act.recent)addCounter(e.productId||e.code||e.name,e.operator,e.id||'',r);
+    }
+   }catch{}
   }
- }catch{}
- // Merge local pending/saved entries so unsynced counts on this device are never missed
- if(db&&!String(s.id).startsWith('remote:')){
-  try{
-   const localEntries=await read('entries',s.id,'scopeId');
-   for(const e of localEntries)addCounter(e.productId,e.operator||profile?.name);
-  }catch{}
+ }
+ if(!String(s.id).startsWith('remote:')){
+  for(const r of [1,2,3]){
+   const rc=recentCache.get(recentKey(s.id,r));
+   if(rc?.entries)for(const e of rc.entries)addCounter(e.productId||e.code||e.name,e.operator,e.id||'',r);
+  }
+  if(db){
+   try{
+    const localEntries=await read('entries',s.id,'scopeId');
+    for(const e of localEntries)addCounter(e.productId,e.operator||profile?.name,e.id||'',e.round||1);
+   }catch{}
+  }
  }
  if(!snap?.warehouses&&countedActivitySet.size>counted)counted=countedActivitySet.size;
  const counters=counterMap.size?Array.from(counterMap.values()).map(c=>({name:c.name,items:c.products.size,entries:c.entries})).sort((a,b)=>b.items-a.items||b.entries-a.entries):base.counters;
