@@ -1,6 +1,6 @@
 'use strict';
 const VERSION='3.6';
-const MANIFEST_SHA='37c49b79c00290b30df3d73fd4a89e172fd2391cc4a2660649235c95a2eafe59';
+const MANIFEST_SHA='a13fefa63ba1e9d65ce1a07e7dd7739d5aae724960ba635425f6ff1cfad925ba';
 const PREFIX='anbar-hamrah-iphone-'+btoa(self.registration.scope).replace(/[^a-zA-Z0-9]/g,'')+'-';
 const CACHE=PREFIX+MANIFEST_SHA.slice(0,16);
 const ASSETS=["index.html", "style.css", "app.js", "inventory-index.js", "excel-worker.js", "file-save.js", "font.ttf", "offline-setup.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "warehouse.svg", "README-fa.txt", "LICENSES.txt"];
@@ -41,8 +41,18 @@ self.addEventListener('fetch',event=>{
  if(event.request.method!=='GET'||url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
  const relative=url.pathname.slice(scope.pathname.length),name=event.request.mode==='navigate'||relative===''?'index.html':relative;
  if(!ASSETS.includes(name))return;
+ const liveFirst=name==='index.html'||name==='app.js'||name==='style.css'||name==='offline-setup.js';
  event.respondWith((async()=>{
   const cache=await caches.open(CACHE),hit=await cache.match(assetURL(name));
-  if(hit)return hit;try{return await fetch(event.request);}catch{if(event.request.mode==='navigate')return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آماده‌سازی آفلاین</title><body style="font-family:Tahoma;padding:24px"><h2>نسخهٔ آفلاین این نصب کامل نشده</h2><p>اینترنت را وصل کنید و همین برنامه را از آیکون صفحهٔ اصلی باز کنید تا پیام آمادهٔ کار آفلاین نمایش داده شود.</p><p>برنامه و اطلاعات آن را حذف نکنید؛ شمارش‌ها در حافظهٔ گوشی باقی می‌مانند.</p><button onclick="location.reload()">تلاش دوباره</button></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8'}});throw Error('Offline asset is missing: '+name);}
+  if(liveFirst&&navigator.onLine!==false){
+   try{
+    const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),3500);
+    const net=await fetch(assetURL(name),{cache:'no-store',credentials:'same-origin',signal:ctrl.signal});
+    clearTimeout(tm);
+    if(net&&net.ok&&!net.redirected){cache.put(assetURL(name),net.clone()).catch(()=>{});return net;}
+   }catch{}
+  }
+  if(hit)return hit;
+  try{return await fetch(event.request);}catch{if(event.request.mode==='navigate')return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آماده‌سازی آفلاین</title><body style="font-family:Tahoma;padding:24px"><h2>نسخهٔ آفلاین این نصب کامل نشده</h2><p>اینترنت را وصل کنید و همین برنامه را از آیکون صفحهٔ اصلی باز کنید تا پیام آمادهٔ کار آفلاین نمایش داده شود.</p><p>برنامه و اطلاعات آن را حذف نکنید؛ شمارش‌ها در حافظهٔ گوشی باقی می‌مانند.</p><button onclick="location.reload()">تلاش دوباره</button></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8'}});throw Error('Offline asset is missing: '+name);}
  })());
 });

@@ -41,8 +41,18 @@ self.addEventListener('fetch',event=>{
  if(event.request.method!=='GET'||url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
  const relative=url.pathname.slice(scope.pathname.length),name=event.request.mode==='navigate'||relative===''?'index.html':relative;
  if(!ASSETS.includes(name))return;
+ const liveFirst=name==='index.html'||name==='app.js'||name==='style.css'||name==='offline-setup.js';
  event.respondWith((async()=>{
   const cache=await caches.open(CACHE),hit=await cache.match(assetURL(name));
-  if(hit)return hit;try{return await fetch(event.request);}catch{if(event.request.mode==='navigate')return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آماده‌سازی آفلاین</title><body style="font-family:Tahoma;padding:24px"><h2>نسخهٔ آفلاین این نصب کامل نشده</h2><p>اینترنت را وصل کنید و همین برنامه را از آیکون صفحهٔ اصلی باز کنید تا پیام آمادهٔ کار آفلاین نمایش داده شود.</p><p>برنامه و اطلاعات آن را حذف نکنید؛ شمارش‌ها در حافظهٔ گوشی باقی می‌مانند.</p><button onclick="location.reload()">تلاش دوباره</button></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8'}});throw Error('Offline asset is missing: '+name);}
+  if(liveFirst&&navigator.onLine!==false){
+   try{
+    const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),3500);
+    const net=await fetch(assetURL(name),{cache:'no-store',credentials:'same-origin',signal:ctrl.signal});
+    clearTimeout(tm);
+    if(net&&net.ok&&!net.redirected){cache.put(assetURL(name),net.clone()).catch(()=>{});return net;}
+   }catch{}
+  }
+  if(hit)return hit;
+  try{return await fetch(event.request);}catch{if(event.request.mode==='navigate')return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آماده‌سازی آفلاین</title><body style="font-family:Tahoma;padding:24px"><h2>نسخهٔ آفلاین این نصب کامل نشده</h2><p>اینترنت را وصل کنید و همین برنامه را از آیکون صفحهٔ اصلی باز کنید تا پیام آمادهٔ کار آفلاین نمایش داده شود.</p><p>برنامه و اطلاعات آن را حذف نکنید؛ شمارش‌ها در حافظهٔ گوشی باقی می‌مانند.</p><button onclick="location.reload()">تلاش دوباره</button></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8'}});throw Error('Offline asset is missing: '+name);}
  })());
 });
