@@ -7,7 +7,7 @@ const ASSETS=__ASSET_NAMES__;
 const assetURL=name=>new URL(name,self.registration.scope).href;
 const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 self.addEventListener('install',event=>event.waitUntil((async()=>{
- const response=await fetch(assetURL('offline-assets.json'),{cache:'no-store',credentials:'same-origin'});
+ let response=await fetch(assetURL('offline-assets.json'),{cache:'no-store',credentials:'same-origin'}).catch(()=>null);if(!response||!response.ok)response=await fetch(assetURL('offline-assets.json'),{cache:'no-store',credentials:'same-origin'});
  if(!response.ok)throw Error('Offline asset manifest is unavailable');
  const bytes=await response.arrayBuffer();
  if(await sha(bytes)!==MANIFEST_SHA)throw Error('Offline manifest does not match this release');
@@ -15,7 +15,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
  if(manifest.version!==VERSION||manifest.assets.length!==ASSETS.length||new Set(manifest.assets.map(a=>a.path)).size!==ASSETS.length)throw Error('Invalid offline manifest');
  const files=await Promise.all(manifest.assets.map(async asset=>{
   if(!ASSETS.includes(asset.path))throw Error('Unexpected offline asset');
-  const url=assetURL(asset.path),r=await fetch(url,{cache:'no-store',credentials:'same-origin'});
+  const url=assetURL(asset.path);let r=await fetch(url,{cache:'no-store',credentials:'same-origin'}).catch(()=>null);if(!r||!r.ok)r=await fetch(url,{cache:'no-store',credentials:'same-origin'});
   if(!r.ok||r.redirected)throw Error('Offline asset could not be fetched: '+asset.path);
   const data=await r.clone().arrayBuffer();
   if(await sha(data)!==asset.sha256)throw Error('Offline asset checksum mismatch: '+asset.path);
