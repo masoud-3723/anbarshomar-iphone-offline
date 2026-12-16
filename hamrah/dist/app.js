@@ -238,14 +238,14 @@ async function managerConfirm(){
 }
 async function acceptConnection(role,result){conns[role]={protocol:'inventory-hybrid-v2',url:CENTER,token:result.token,role,namespace:result.namespace};await meta('connections',conns);}
 async function connectSecret(secret){if(!profile)return;const active=profile,r=await rpc('login',{role:active.role,name:active.name,secret,deviceId},'');if(profile!==active)return;await acceptConnection(active.role,r);remote=r.catalog;setReachable(true);await cacheRemote();await refreshScopes();renderCompanies();$('centerLogin').hidden=true;await syncAll();}
-async function tryPendingConnection(){if(connectingPending||!pendingWorkerSecret||profile?.role!=='worker'||navigator.onLine===false)return;connectingPending=true;try{await connectSecret(pendingWorkerSecret);pendingWorkerSecret='';}catch(e){if(e.status===401)pendingWorkerSecret='';centerError(e);}finally{connectingPending=false;}}
-function centerError(e){setReachable(false);$('syncStatus').textContent=(e.status===401?'رمز مرکز یا کد تیم درست نیست.':e.message)+' شمارش و خروجی گوشی فعال است.';$('connectionStatus').textContent='ذخیره روی گوشی';$('connectionStatus').className='badge wait';$('centerLogin').hidden=false;}
+async function tryPendingConnection(){if(connectingPending||profile?.role!=='worker'||navigator.onLine===false)return;const sec=pendingWorkerSecret||AUTO_TEAM_CODE;connectingPending=true;try{await connectSecret(sec);pendingWorkerSecret='';}catch(e){centerError(e);}finally{connectingPending=false;}}
+function centerError(e){setReachable(false);const isWorker=profile?.role==='worker';$('syncStatus').textContent=(isWorker?'در حال تلاش مجدد برای اتصال به مرکز…':(e.status===401?'نشست مدیر منقضی شد؛ دوباره وارد مرکز شوید.':e.message)+' شمارش و خروجی گوشی فعال است.');$('connectionStatus').textContent='ذخیره روی گوشی';$('connectionStatus').className='badge wait';$('centerLogin').hidden=isWorker||e.status!==401;}
 function connect(){if(!profile)return;if(profile.role==='worker'){pendingWorkerSecret=AUTO_TEAM_CODE;tryPendingConnection().then(()=>{if(connection()?.token)toast('به مرکز متصل شدید.');});return;}modal('ورود مدیر وب',`<p class="hint">مرکز از قبل داخل برنامه تنظیم شده است.</p><label>${profile.role==='admin'?'رمز مدیر وب':'کد تیم'}<input id="centerSecret" type="password" autocomplete="current-password"></label><button id="connectCenter" class="primary wide">ورود</button>`);$('connectCenter').onclick=guard(async()=>{const secret=$('centerSecret').value;if(!secret)throw Error('رمز یا کد را وارد کنید.');$('connectCenter').disabled=true;try{await connectSecret(secret);closeModal();toast('به همان مرکز وب متصل شدید.');}finally{if($('connectCenter'))$('connectCenter').disabled=false;}});}
 async function login(role,connected=false){
  const name=$('loginName').value.trim();if(!name||name.length>80)throw Error('نام خود را وارد کنید.');profile={role,name};centerReachable=connected===true;
  localCompanies=await meta('localCompanies')||await meta('personalCompanies')||[];hiddenCompanies=await meta('hiddenCompanies')||[];await meta('lastName',name);
  $('login').hidden=true;$('workspace').hidden=false;$('loginCode').value='';$('accountLabel').textContent=(role==='admin'?'مدیر':'شمارشگر')+' · '+name;$('adminTab').hidden=role!=='admin';
- companyDirectory=await meta('simpleCompanies')||[];await loadReferences();const c=connection();remote=c?.namespace?await meta('remote:'+c.namespace):null;$('centerLogin').hidden=!!c?.token;
+ companyDirectory=await meta('simpleCompanies')||[];await loadReferences();const c=connection();remote=c?.namespace?await meta('remote:'+c.namespace):null;$('centerLogin').hidden=(role==='worker')||!!c?.token;
  $('connectionStatus').textContent='ذخیره روی گوشی';$('syncStatus').textContent='شمارش روی گوشی ذخیره می‌شود و با دسترسی به مرکز خودکار ارسال می‌شود.';
  if(role==='worker'&&!c?.token)pendingWorkerSecret=AUTO_TEAM_CODE;await refreshScopes();homeCompany='';showTab('home');syncAll();
 }
@@ -707,13 +707,12 @@ $('syncNow').onclick=guard(async()=>{
     if(profile||!db)return;
     await meta('savedSecret:admin',null);
     const lp=await meta('lastProfile');
-    if(lp&&lp.name&&lp.role==='worker'){
+    if(lp&&lp.name&&(lp.role==='worker'||lp.role==='admin')){
      $('loginName').value=lp.name;
-     const savedSec=await meta('savedSecret:'+lp.role);
-     if(savedSec&&lp.role==='worker')pendingWorkerSecret=savedSec;
+     if(lp.role==='worker')pendingWorkerSecret=AUTO_TEAM_CODE;
      await login(lp.role,false);
-     if(!connection()?.token&&savedSec){
-      try{await connectSecret(savedSec);}catch(ignore){}
+     if(lp.role==='worker'&&!connection()?.token){
+      try{await connectSecret(AUTO_TEAM_CODE);}catch(ignore){}
      }else{
       syncAll();
      }
