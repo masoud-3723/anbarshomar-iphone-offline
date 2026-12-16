@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),MAX=9_000_000_000_000,DB='inventory-hybrid-v1';
 const en=s=>String(s??'').replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));
-const norm=s=>en(s).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\u200e\u200f\u061c]/g,' ').replace(/\s+/g,' ').trim().toLowerCase(),ident=s=>en(s).replace(/[\u200c\u200e\u200f\u061c\s]/g,'');
+const norm=s=>en(s).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\u200e\u200f\u061c]/g,' ').replace(/\s+/g,' ').trim().toLowerCase(),ident=s=>en(s).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\u200e\u200f\u061c\s]/g,'').toLowerCase();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
 const nf=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3}),df=new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short'}),fmt=n=>nf.format(n),date=s=>df.format(new Date(s));
@@ -19,7 +19,7 @@ function modal(title,body){$('modalTitle').textContent=title;$('modalBody').inne
 function closeModal(){if(preparedCancel){preparedCancel();return;}if(busy)return;$('modal').close();selected=null;if(staged){staged=null;stopWorker();}}
 function qty(v){const s=en(v).replace(/٫/g,'.').replace(/٬/g,'').trim();if(!/^\d+(?:\.\d{1,3})?$/.test(s))throw Error('تعداد باید صفر یا بیشتر، با حداکثر سه رقم اعشار باشد.');const[a,b='']=s.split('.'),n=Number(a)*1000+Number(b.padEnd(3,'0'));if(!Number.isSafeInteger(n)||n>MAX)throw Error('تعداد بیش از حد مجاز است.');return n;}
 function tryQty(v){const s=en(v).replace(/٫/g,'.').replace(/٬/g,'').trim();if(!/^\d+(?:\.\d{1,3})?$/.test(s))return null;const[a,b='']=s.split('.'),n=Number(a)*1000+Number(b.padEnd(3,'0'));return Number.isSafeInteger(n)&&n<=MAX?n:null;}
-function parseStockMilli(v){if(v===''||v===null||v===undefined)return null;const s=en(String(v)).replace(/٫/g,'.').replace(/[٬,\s]/g,'').trim();if(!/^-?\d+(?:\.\d+)?$/.test(s))return null;const neg=s.startsWith('-'),u=neg?s.slice(1):s,[a,b='']=u.split('.'),n=(Number(a)*1000+Number((b+'000').slice(0,3)))*(neg?-1:1);return Number.isSafeInteger(n)?n:null;}
+function parseStockMilli(v){if(v===''||v===null||v===undefined)return null;const s=en(String(v)).replace(/٫/g,'.').replace(/[٬,\s]/g,'').trim();if(!/^-?\d+(?:\.\d+)?$/.test(s))return null;const neg=s.startsWith('-'),u=neg?s.slice(1):s,[a,b='']=u.split('.'),dec=b?Math.round(Number('0.'+b)*1000):0,n=(Number(a)*1000+dec)*(neg?-1:1);return Number.isSafeInteger(n)?n:null;}
 function combinedTotalMilli(pid,r=round){const cached=current?historyCache.get(historyKey(current.id,pid,r)):null,local=index.group(pid,r);if(cached&&!cached.notPublished&&Number.isSafeInteger(cached.totalMilli)){const rows=new Map();for(const e of cached.entries||[])rows.set(e.localId||'center:'+e.id,{...e,fromCenter:true});for(const e of local){const central=rows.get(e.id);if(!central||(e.pending&&e.revision>central.revision))rows.set(e.id,{...e,localId:e.id});}let sum=0;for(const e of rows.values())sum+=Number(e.qtyMilli||0);return sum;}return index.total(pid,r);}
 function discrepancyInfo(pid,r=round,addMilli=0,overrideTotalMilli=null){const p=index.products.get(pid);if(!p)return null;const sysMilli=parseStockMilli(p.stock);if(sysMilli===null)return null;const base=overrideTotalMilli!==null?overrideTotalMilli:combinedTotalMilli(pid,r);if(base===null&&addMilli===0)return{sysMilli,countedMilli:null,diffMilli:null,match:false,hasCount:false};const countedMilli=(base||0)+addMilli,diffMilli=countedMilli-sysMilli;return{sysMilli,countedMilli,diffMilli,match:diffMilli===0,hasCount:true};}
 function updateStockMatchBox(pid){const box=$('stockMatchBox');if(!box||!pid)return;const add=tryQty($('quantity')?.value),info=discrepancyInfo(pid,round,add===null?0:add);if(!info||!info.hasCount){box.hidden=true;box.className='match-box';box.textContent='';return;}box.hidden=false;if(info.match){box.className='match-box ok';box.textContent='✓ فاقد مغایرت (مطابق موجودی سیستم: '+fmt(info.sysMilli/1000)+')';}else{const lbl=info.diffMilli>0?'اضافه +':'کسری -';box.className='match-box diff';box.textContent='مغایرت: '+lbl+fmt(Math.abs(info.diffMilli)/1000)+' · جمع شمارش: '+fmt(info.countedMilli/1000)+' از '+fmt(info.sysMilli/1000);}}
@@ -68,7 +68,7 @@ function renderWarehouseHeader(){
  else if(products.length&&files.firstElementChild===rawPanel)files.querySelector('.export-grid').after(rawPanel);
 }
 function activeScopes(){return scopes.filter(s=>!s.archived&&!s.mergedInto&&!hiddenCompanies.includes(norm(s.companyName)));}
-function canManage(){return !!profile&&(profile.role==='admin'||!centerReachable);}
+function canManage(){return profile?.role==='admin';}
 function setReachable(value){centerReachable=value;if(profile){renderHome();renderWarehouseHeader();}}
 function renderHome(){
  if(!profile||view!=='home')return;
@@ -276,8 +276,14 @@ function newLocal(){
  });
 }
 async function exportExcel(central=false){needScope();if(busy)return;busy=true;try{let s;if(central){if(!current.central||current.central.namespace!==connection()?.namespace)throw Error('این انبار هنوز به مرکز ارسال نشده است.');const data=await rpc('download',{scopeId:current.central.scopeId,snapshot:true});s={settings:{companyName:data.scope.companyName,warehouse:data.scope.warehouseName,period:data.scope.periodName},products:data.products,entries:data.entries,raw:data.raw?{...data.raw,bytes:from64(data.raw.bytes)}:null};}else s=await snapshot(current.id);if(!s.products.length)throw Error('هنوز فایل کالا وارد نشده است.');toast('در حال ساخت اکسل…');const buffer=await excelTask('export',s,s.raw?[s.raw.bytes]:[]);stopWorker();await saveFile(buffer,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',`${central?'تجمیعی':'این-گوشی'}-${safe(s.settings.companyName)}-${safe(s.settings.warehouse)}-${safe(s.settings.period)}.xlsx`);toast(window.AndroidFiles?.save?'فایل خروجی ذخیره شد.':'فایل برای دانلود آماده شد؛ دریافت آن را در مرورگر بررسی کنید.');}finally{stopWorker();busy=false;}}
+async function refreshCatalog(){
+ const c=connection();if(!c?.token||navigator.onLine===false)return null;
+ const info=await rpc('catalog',{},c.token);
+ if(info?.namespace&&info.namespace!==c.namespace)throw Error('شناسه مرکز تغییر کرده است؛ دوباره وارد مرکز شوید.');
+ remote=info;setReachable(true);await cacheRemote();await refreshScopes();renderCompanies();return info;
+}
 async function syncAll(){
- if(!profile)return;if(syncing){resyncRequested=true;return;}if(busy)return;if(!connection()?.token){tryPendingConnection();return;}if(navigator.onLine===false){setReachable(false);return;}syncing=true;const c=connection(),active=profile,epoch=catalogEpoch,errors=[],send=(action,body={})=>{if(profile!==active||connection()!==c)throw Error('ورود تغییر کرد.');return rpc(action,body,c.token);};
+ if(!profile)return;if(syncing||fastSyncBusy){resyncRequested=true;return;}if(busy)return;if(!connection()?.token){tryPendingConnection();return;}if(navigator.onLine===false){setReachable(false);return;}syncing=true;const c=connection(),active=profile,epoch=catalogEpoch,errors=[],send=(action,body={})=>{if(profile!==active||connection()!==c)throw Error('ورود تغییر کرد.');return rpc(action,body,c.token);};
  try{let info=await send('catalog');if(profile!==active||connection()!==c||epoch!==catalogEpoch)return;if(info.namespace!==c.namespace)throw Error('شناسه مرکز تغییر کرده است؛ دوباره وارد مرکز شوید.');remote=info;setReachable(true);await cacheRemote();renderCompanies();
   if(active.role==='admin')for(const co of localCompanies.filter(c=>c.pendingPublish)){await send('company',{name:co.name});co.pendingPublish=false;await meta('localCompanies',localCompanies);}
   if(active.role==='admin')await publishReferences(send,c,errors);
@@ -360,7 +366,7 @@ async function init(){
  }));
  nativePicker($('rawFile'),'raw');nativePicker($('packetFile'),'restore');
  try{db=await dbOpen();deviceId=await meta('deviceId');if(!deviceId){deviceId=uid();await meta('deviceId',deviceId);}conns=await meta('connections')||{};$('loginName').value=await meta('lastName')||'';$('startup').hidden=true;$('login').hidden=false;document.documentElement.dataset.appReady='true';}catch(e){$('startup').textContent='حافظهٔ دستگاه باز نشد: '+e.message+'؛ داده‌های برنامه را پاک نکنید.';}
- setInterval(()=>{if(!document.hidden)syncAll();},30000);setInterval(()=>{if(!document.hidden&&profile&&view==='count'&&!busy&&Date.now()>=activityNextAt)refreshRecent();},5000);window.addEventListener('online',()=>{tryPendingConnection();refreshRecent(true);fastSyncCurrent();});window.addEventListener('offline',()=>{setReachable(false);renderRecent();if(selected)renderEntries();$('connectionStatus').textContent='ذخیره روی گوشی';$('syncStatus').textContent='شمارش ادامه دارد؛ ثبت‌ها پس از اتصال به مرکز ارسال می‌شوند.';});document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshRecent(true);fastSyncCurrent();}});
+ setInterval(()=>{if(!document.hidden&&navigator.onLine!==false&&profile&&!busy)syncAll();},20000);setInterval(()=>{if(!document.hidden&&navigator.onLine!==false&&profile&&view==='count'&&!busy&&Date.now()>=activityNextAt)refreshRecent();},6000);window.addEventListener('online',()=>{tryPendingConnection();refreshRecent(true);fastSyncCurrent();});window.addEventListener('offline',()=>{setReachable(false);renderRecent();if(selected)renderEntries();$('connectionStatus').textContent='ذخیره روی گوشی';$('syncStatus').textContent='شمارش ادامه دارد؛ ثبت‌ها پس از اتصال به مرکز ارسال می‌شوند.';});document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshRecent(true);fastSyncCurrent();}});
 }
 window.addEventListener('DOMContentLoaded',init);
 
@@ -614,7 +620,7 @@ async function fastSyncCurrent(){
   syncAll();
  }finally{fastSyncBusy=false;}
 }
-setInterval(()=>{if(!document.hidden&&profile&&!busy)syncAll();},10000);
+// unified 20s sync timer above
 
 
 /* === Clear Sync Feedback & No Silent Skip === */
@@ -658,13 +664,7 @@ $('syncNow').onclick=guard(async()=>{
  const origConnectSecret=connectSecret;
  connectSecret=async function(secret){
   await origConnectSecret(secret);
-  if(profile&&secret)await meta('savedSecret:'+profile.role,secret);
- };
- const origManagerConfirm=managerConfirm;
- managerConfirm=async function(){
-  const secret=$('loginCode').value;
-  await origManagerConfirm();
-  if(secret)await meta('savedSecret:admin',secret);
+  if(profile?.role==='worker'&&secret)await meta('savedSecret:worker',secret);
  };
  const origTryPending=tryPendingConnection;
  tryPendingConnection=async function(){
@@ -695,8 +695,9 @@ $('syncNow').onclick=guard(async()=>{
   setTimeout(async()=>{
    try{
     if(profile||!db)return;
+    await meta('savedSecret:admin',null);
     const lp=await meta('lastProfile');
-    if(lp&&lp.name&&lp.role){
+    if(lp&&lp.name&&lp.role==='worker'){
      $('loginName').value=lp.name;
      const savedSec=await meta('savedSecret:'+lp.role);
      if(savedSec&&lp.role==='worker')pendingWorkerSecret=savedSec;
