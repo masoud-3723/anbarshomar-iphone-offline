@@ -1,6 +1,6 @@
 'use strict';
 const VERSION='3.6';
-const MANIFEST_SHA='af11157b8e61beeb8009785a8e04108da0b96f168a230fb094437ae731111bc7';
+const MANIFEST_SHA='1cd59a22a743dd9e7077811ad4f07d0689c1d97cc1a7dc468bd616a5389b1339';
 const PREFIX='anbar-hamrah-iphone-'+btoa(self.registration.scope).replace(/[^a-zA-Z0-9]/g,'')+'-';
 const CACHE=PREFIX+MANIFEST_SHA.slice(0,16);
 const ASSETS=["index.html", "style.css", "app.js", "inventory-index.js", "excel-worker.js", "file-save.js", "font.ttf", "offline-setup.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "warehouse.svg", "README-fa.txt", "LICENSES.txt"];
