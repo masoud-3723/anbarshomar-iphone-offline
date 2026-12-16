@@ -80,14 +80,30 @@ window.handleAppBack=()=>{
  if(view==='admin'||homeCompany){goHome();return true;}
  return false;
 };
-async function openWarehouse(id){
+function chooseRoundThenOpen(id){
+ const s=choices().find(x=>String(x.id)===String(id));
+ const label=s?`${esc(s.companyName)} · ${esc(s.warehouseName)}`:'انبار انتخاب‌شده';
+ modal('انتخاب نوبت شمارش',`<p class="hint" style="margin:0 0 8px">${label} — کدام شمارش را انجام می‌دهید؟</p><div class="round-pick-grid"><button type="button" class="round-pick-btn r1" data-pick-round="1"><span>شمارش اول</span><small>نوبت ۱</small></button><button type="button" class="round-pick-btn" data-pick-round="2"><span>شمارش دوم</span><small>نوبت ۲</small></button><button type="button" class="round-pick-btn" data-pick-round="3"><span>شمارش سوم</span><small>نوبت ۳</small></button></div>`);
+ document.querySelectorAll('[data-pick-round]').forEach(btn=>{
+  btn.onclick=guard(async()=>{
+   const r=Number(btn.dataset.pickRound)||1;
+   closeModal();
+   await openWarehouse(id,r);
+  });
+ });
+}
+async function openWarehouse(id,chosenRound=null){
  if(openingWarehouse||busy){toast('در حال بازکردن انبار… کمی صبر کنید.');return;}
+ if(chosenRound===null){chooseRoundThenOpen(id);return;}
+ round=Number(chosenRound)||1;
+ if($('round'))$('round').value=String(round);
  openingWarehouse=true;
  if(String(id).startsWith('remote:'))toast('در حال دریافت اطلاعات انبار از مرکز…');
  try{
   view=products.length||current?.onsite?'count':'files';
   await selectScope(id);
   if(!current){view='home';return;}
+  if($('round'))$('round').value=String(round);
   homeCompany=norm(current.companyName);$('search').value='';
   showTab(products.length||current.onsite?'count':'files');
  }catch(e){

@@ -322,3 +322,8 @@ button.primary{background:#164c43!important;border-color:#164c43!important;color
 .wh-counter-row span{color:#164c43;font-weight:700;font-size:12px}
 .wh-stats-actions{display:flex;gap:8px;margin-top:8px}
 .wh-stats-actions button{flex:1}
+
+.round-pick-grid{display:flex;flex-direction:column;gap:10px;margin:12px 0 4px}
+.round-pick-btn{width:100%;min-height:52px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;border:1px solid #cde0ec;background:#f8fbfd;color:#102b48}
+.round-pick-btn.r1{background:#164c43;border-color:#164c43;color:#fff}
+.round-pick-btn small{font-size:12px;font-weight:500;opacity:.85}
