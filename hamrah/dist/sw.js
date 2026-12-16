@@ -1,6 +1,6 @@
 'use strict';
 const VERSION='3.6';
-const MANIFEST_SHA='4bf606b17d16bdd7f908e68b7a7ec5e55d00161dc48aee046b46f9b81b6c9fa3';
+const MANIFEST_SHA='af11157b8e61beeb8009785a8e04108da0b96f168a230fb094437ae731111bc7';
 const PREFIX='anbar-hamrah-iphone-'+btoa(self.registration.scope).replace(/[^a-zA-Z0-9]/g,'')+'-';
 const CACHE=PREFIX+MANIFEST_SHA.slice(0,16);
 const ASSETS=["index.html", "style.css", "app.js", "inventory-index.js", "excel-worker.js", "file-save.js", "font.ttf", "offline-setup.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "warehouse.svg", "README-fa.txt", "LICENSES.txt"];
@@ -15,7 +15,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
  if(manifest.version!==VERSION||manifest.assets.length!==ASSETS.length||new Set(manifest.assets.map(a=>a.path)).size!==ASSETS.length)throw Error('Invalid offline manifest');
  const files=await Promise.all(manifest.assets.map(async asset=>{
   if(!ASSETS.includes(asset.path))throw Error('Unexpected offline asset');
-  const url=assetURL(asset.path),r=await fetch(url,{cache:'no-store',credentials:'same-origin'});
+  const url=assetURL(asset.path);let r=await fetch(url,{cache:'no-store',credentials:'same-origin'}).catch(()=>null);if(!r||!r.ok)r=await fetch(url,{cache:'no-store',credentials:'same-origin'});
   if(!r.ok||r.redirected)throw Error('Offline asset could not be fetched: '+asset.path);
   const data=await r.clone().arrayBuffer();
   if(await sha(data)!==asset.sha256)throw Error('Offline asset checksum mismatch: '+asset.path);

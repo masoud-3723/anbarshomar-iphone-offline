@@ -25,7 +25,7 @@ function discrepancyInfo(pid,r=round,addMilli=0,overrideTotalMilli=null){const p
 function updateStockMatchBox(pid){const box=$('stockMatchBox');if(!box||!pid)return;const add=tryQty($('quantity')?.value),info=discrepancyInfo(pid,round,add===null?0:add);if(!info||!info.hasCount){box.hidden=true;box.className='match-box';box.textContent='';return;}box.hidden=false;if(info.match){box.className='match-box ok';box.textContent='✓ فاقد مغایرت (مطابق موجودی سیستم: '+fmt(info.sysMilli/1000)+')';}else{const lbl=info.diffMilli>0?'اضافه +':'کسری -';box.className='match-box diff';box.textContent='مغایرت: '+lbl+fmt(Math.abs(info.diffMilli)/1000)+' · جمع شمارش: '+fmt(info.countedMilli/1000)+' از '+fmt(info.sysMilli/1000);}}
 function dbOpen(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('meta',{keyPath:'key'});d.createObjectStore('scopes',{keyPath:'id'});d.createObjectStore('catalogs',{keyPath:'scopeId'});d.createObjectStore('raw',{keyPath:'scopeId'});const e=d.createObjectStore('entries',{keyPath:'id'});e.createIndex('scopeId','scopeId');e.createIndex('scopeProductRound',['scopeId','productId','round']);e.createIndex('pending','pending');};r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result);};r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('نسخهٔ دیگری از برنامه باز است.'));});}
 function read(store,key,by){return new Promise((resolve,reject)=>{const tx=db.transaction(store),s=tx.objectStore(store),r=by?s.index(by).getAll(key):key===undefined?s.getAll():s.get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-function write(stores,queue){return new Promise((resolve,reject)=>{let tx,result,problem;try{try{tx=db.transaction(stores,'readwrite',{durability:'strict'});}catch{tx=db.transaction(stores,'readwrite');}queue(tx,x=>result=x,e=>{problem=e;tx.abort();});tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(problem||tx.error||Error('ذخیره انجام نشد؛ فضای حافظه را بررسی کنید.'));tx.onerror=()=>{};}catch(e){if(tx)try{tx.abort();}catch{}reject(e);}});}
+function write(stores,queue){return new Promise((resolve,reject)=>{let tx,result,problem;try{tx=db.transaction(stores,'readwrite');queue(tx,x=>result=x,e=>{problem=e;tx.abort();});tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(problem||tx.error||Error('ذخیره انجام نشد؛ فضای حافظه را بررسی کنید.'));tx.onerror=()=>{};}catch(e){if(tx)try{tx.abort();}catch{}reject(e);}});}
 const meta=async(key,value)=>{if(value===undefined)return(await read('meta',key))?.value;await write(['meta'],tx=>tx.objectStore('meta').put({key,value}));return value;};
 function bulk(store,rows,done){let i=0;function chunk(){let last;for(let n=Math.min(i+200,rows.length);i<n;i++)last=store.add(rows[i]);if(i<rows.length)last.onsuccess=chunk;else done?.();}chunk();}
 function stopWorker(){worker?.terminate();worker=null;workerPromise=null;if(workerURL)URL.revokeObjectURL(workerURL);workerURL=null;for(const j of workerJobs.values()){clearTimeout(j.timer);j.reject(Error('پردازش فایل متوقف شد.'));}workerJobs.clear();}
@@ -89,9 +89,21 @@ window.handleAppBack=()=>{
  return false;
 };
 async function openWarehouse(id){
- if(openingWarehouse||busy)return;openingWarehouse=true;renderHome();
- try{await selectScope(id);if(!current)return;homeCompany=norm(current.companyName);$('search').value='';showTab(products.length||current.onsite?'count':'files');}
- finally{openingWarehouse=false;renderHome();}
+ if(openingWarehouse||busy){toast('در حال بازکردن انبار… کمی صبر کنید.');return;}
+ openingWarehouse=true;
+ if(String(id).startsWith('remote:'))toast('در حال دریافت اطلاعات انبار از مرکز…');
+ try{
+  view=products.length||current?.onsite?'count':'files';
+  await selectScope(id);
+  if(!current){view='home';return;}
+  homeCompany=norm(current.companyName);$('search').value='';
+  showTab(products.length||current.onsite?'count':'files');
+ }catch(e){
+  view='home';throw e;
+ }finally{
+  openingWarehouse=false;
+  if(view==='home')renderHome();
+ }
 }
 function goHome(company=''){if(busy||openingWarehouse){toast('ابتدا عملیات جاری را تمام کنید.');return;}homeCompany=company;showTab('home');}
 const scopeTitle=s=>`${s.companyName} · ${s.warehouseName} · ${s.periodName}`;
@@ -717,7 +729,7 @@ $('syncNow').onclick=guard(async()=>{
 /* === Admin Team Broadcast Notification === */
 let seenBroadcastId=localStorage.getItem('shomar-seen-broadcast')||'';
 function showBroadcast(b){
- if(!b||!b.id||b.id===seenBroadcastId)return;
+ if(!b||!b.id||b.id===seenBroadcastId||/بچه\s*قشنگ/.test(String(b.text||'')))return;
  seenBroadcastId=b.id;localStorage.setItem('shomar-seen-broadcast',b.id);
  try{navigator.vibrate?.([200,80,200]);}catch{}
  if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
