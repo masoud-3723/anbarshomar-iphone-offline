@@ -282,7 +282,7 @@ async function archiveCompany(){
  }finally{busy=false;}
 }
 function newLocal(){
- if(!canManage())throw Error('انبارهای مرکز را مدیر تعریف می‌کند.');const selectedCompany=allCompanies().find(c=>c.id===homeCompany)?.name||allCompanies().find(c=>c.id===$('adminCompany').value)?.name||current?.companyName||'',periods=[...new Set([...(remote?.scopes||[]).filter(s=>!s.closed).map(s=>s.periodName),...scopes.map(s=>s.periodName)])],defaultPeriod=periods[0]||'شمارش جاری';
+ if(!canManage())throw Error('انبارهای مرکز را مدیر تعریف می‌کند.');const selectedCompany=allCompanies().find(c=>c.id===homeCompany)?.name||allCompanies().find(c=>c.id===$('adminCompany').value)?.name||current?.companyName||'',periods=[...new Set([...(remote?.scopes||[]).filter(s=>!s.closed).map(s=>s.periodName),...scopes.map(s=>s.periodName)])],defaultPeriod=(typeof currentPeriodObj==='function'?currentPeriodObj()?.name:'')||periods[0]||'شمارش جاری';
  modal('افزودن انبار',`<label>شرکت<input id="localCompany" maxlength="100" value="${esc(selectedCompany)}" list="companyNames"><datalist id="companyNames">${allCompanies().map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></label><label class="login-role"><input type="checkbox" id="localOnsite">انبار پای کار · شمارش از مرجع شرکت</label><label>نام انبار<input id="localWarehouse" maxlength="100"></label><label>عنوان شمارش<input id="localPeriod" maxlength="100" value="${esc(defaultPeriod)}" list="periodNames"></label><datalist id="periodNames">${periods.map(p=>`<option value="${esc(p)}">`).join('')}</datalist><button id="createLocal" class="primary wide">ذخیره انبار</button>`);
  $('localOnsite').onchange=()=>{$('localWarehouse').disabled=$('localOnsite').checked;$('localWarehouse').value=$('localOnsite').checked?'انبار پای کار':'';};
  $('createLocal').onclick=guard(async()=>{
@@ -535,11 +535,21 @@ document.addEventListener('click',guard(async e=>{
   await refreshCatalog(true);renderHome();toast('دوره جدید باز شد.');
  }
  if(e.target.closest('#homeClosePeriod')){
-  const p=currentPeriodObj();if(!p||p.closed)return;
-  const typed=prompt('برای بستن دوره فقط نام دقیق آن را وارد کنید: '+p.name);if(typed===null)return;
-  if(typed!==p.name)throw Error('نام دوره مطابقت ندارد.');
-  await rpc('periodClose',{requestId:uid(),periodId:Number(p.id)});
-  await refreshCatalog(true);renderHome();toast('دوره بسته شد.');
+  const openPs=(remote?.periods||[]).filter(x=>!x.closed);
+  const p=currentPeriodObj();
+  if(!openPs.length){toast('دوره بازی برای بستن وجود ندارد.');return;}
+  modal('بستن دوره انبارگردانی',`<p class="hint" style="margin:0 0 10px">روی دوره‌ای که می‌خواهید ببندید بزنید (پس از بستن، ثبت جدید روی آن قفل می‌شود):</p><div class="round-pick-grid">${openPs.map(op=>`<button type="button" class="round-pick-btn${p&&String(op.id)===String(p.id)?' r1':''}" data-close-period-id="${esc(op.id)}"><span>بستن «${esc(op.name)}»</span><small>${p&&String(op.id)===String(p.id)?'دوره فعلی':'دوره باز'}</small></button>`).join('')}</div>`);
+  document.querySelectorAll('[data-close-period-id]').forEach(btn=>{
+   btn.onclick=guard(async()=>{
+    const pid=Number(btn.dataset.closePeriodId);
+    const targetP=openPs.find(x=>Number(x.id)===pid);
+    if(!targetP||!confirm('دوره «'+targetP.name+'» بسته شود؟'))return;
+    btn.disabled=true;
+    await rpc('periodClose',{requestId:uid(),periodId:pid});
+    closeModal();
+    await refreshCatalog(true);renderHome();toast('دوره «'+targetP.name+'» بسته شد.');
+   });
+  });
  }
  if(e.target.closest('#homeReopenPeriod')){
   const p=currentPeriodObj();if(!p||!p.closed)return;
@@ -576,42 +586,63 @@ document.addEventListener('click',guard(async e=>{
 }));
 
 
-/* === Warehouse Edit & Delete for Admin === */
+/* === Warehouse Edit & Delete for Admin (All Warehouses: Remote + Local) === */
 const _origRenderHome = renderHome;
 renderHome = function(){
  _origRenderHome();
- if(!profile||view!=='home'||!homeCompany||!canManage()||!centerReachable)return;
+ if(!profile||view!=='home'||!homeCompany||!canManage())return;
  document.querySelectorAll('.warehouse-card[data-open-warehouse]').forEach(btn=>{
   const id=btn.dataset.openWarehouse;
   const s=choices().find(x=>String(x.id)===String(id));
-  if(!s||!s.remoteId||s.closed)return;
+  if(!s||s.closed)return;
   if(btn.nextElementSibling?.classList?.contains('wh-admin-row'))return;
   const row=document.createElement('div');
   row.className='wh-admin-row';
   row.style.cssText='display:flex;gap:8px;margin:-6px 0 12px;justify-content:flex-end';
-  row.innerHTML=`<button type="button" class="small" data-wh-edit="${esc(s.remoteId)}">تغییر نام</button><button type="button" class="small danger" data-wh-del="${esc(s.remoteId)}">حذف انبار</button>`;
+  row.innerHTML=`<button type="button" class="small" data-wh-edit="${esc(s.id)}">تغییر نام</button><button type="button" class="small danger" data-wh-del="${esc(s.id)}">حذف انبار</button>`;
   btn.insertAdjacentElement('afterend',row);
  });
 };
 document.addEventListener('click',guard(async e=>{
  const ed=e.target.closest('[data-wh-edit]');
  if(ed){
-  const wid=Number(ed.dataset.whEdit);
-  const s=choices().find(x=>String(x.remoteId)===String(wid));
+  const id=ed.dataset.whEdit;
+  const s=choices().find(x=>String(x.id)===String(id));
   if(!s)return;
   const name=prompt('نام جدید انبار را وارد کنید:',s.warehouseName);
   if(!name||!name.trim()||name.trim()===s.warehouseName)return;
-  await rpc('warehouseEdit',{requestId:uid(),warehouseId:wid,revision:s.version,companyId:Number(s.companyId),name:name.trim()});
-  await refreshCatalog(true);renderHome();toast('نام انبار تغییر کرد.');
+  const newName=name.trim();
+  const wid=s.remoteId||s.central?.scopeId;
+  if(wid&&centerReachable){
+   const rScope=remote?.scopes?.find(r=>String(r.id)===String(wid));
+   const cid=Number(rScope?.companyId||s.companyId||(remote?.companies||[]).find(c=>norm(c.name)===norm(s.companyName))?.id||0);
+   await rpc('warehouseEdit',{requestId:uid(),warehouseId:Number(wid),revision:Number(rScope?.version||s.version||1),companyId:cid,name:newName});
+  }
+  if(!String(s.id).startsWith('remote:')&&db){
+   await write(['scopes'],tx=>{const st=tx.objectStore('scopes'),r=st.get(s.id);r.onsuccess=()=>{if(r.result)st.put({...r.result,warehouseName:newName});};});
+   await refreshScopes();
+  }
+  if(wid&&centerReachable)await refreshCatalog(true);
+  renderHome();toast('نام انبار تغییر کرد.');
  }
  const dl=e.target.closest('[data-wh-del]');
  if(dl){
-  const wid=Number(dl.dataset.whDel);
-  const s=choices().find(x=>String(x.remoteId)===String(wid));
+  const id=dl.dataset.whDel;
+  const s=choices().find(x=>String(x.id)===String(id));
   if(!s)return;
   if(!confirm('انبار «'+s.warehouseName+'» حذف (بایگانی) شود؟'))return;
-  await rpc('warehouseDelete',{requestId:uid(),warehouseId:wid,revision:s.version});
-  await refreshCatalog(true);renderHome();toast('انبار حذف شد.');
+  const wid=s.remoteId||s.central?.scopeId;
+  if(wid&&centerReachable){
+   const rScope=remote?.scopes?.find(r=>String(r.id)===String(wid));
+   await rpc('warehouseDelete',{requestId:uid(),warehouseId:Number(wid),revision:Number(rScope?.version||s.version||1)});
+  }
+  if(!String(s.id).startsWith('remote:')&&db){
+   await write(['scopes'],tx=>{const st=tx.objectStore('scopes'),r=st.get(s.id);r.onsuccess=()=>{if(r.result)st.put({...r.result,archived:true});};});
+   if(current?.id===s.id)current=null;
+   await refreshScopes();
+  }
+  if(wid&&centerReachable)await refreshCatalog(true);
+  renderHome();toast('انبار حذف شد.');
  }
 }));
 
