@@ -117,7 +117,7 @@ function goHome(company=''){if(busy||openingWarehouse){toast('ابتدا عمل�
 const scopeTitle=s=>`${s.companyName} · ${s.warehouseName} · ${s.periodName}`;
 function renderSearch(){const q=$('search').value.trim();if(!q){$('results').innerHTML='<p class="empty">شماره تگ، کد یا نام کالا را جست‌وجو کنید.</p>';return;}const found=index.search(q,$('searchMode').value,41);$('results').innerHTML=found.slice(0,40).map(p=>{const total=index.total(p.id,round),info=discrepancyInfo(p.id,round,0,total),badgeCls=info?.match?'match':total===null?'uncounted':'',badgeTxt=info?.match?'✓ فاقد مغایرت · '+fmt((total||0)/1000):total===null?'شمارش نشده':'جمع این گوشی: '+fmt(total/1000)+(info?' · سیستم: '+fmt(info.sysMilli/1000):'');return`<button type="button" class="product" data-pick="${esc(p.id)}"><div><h3>${esc(p.name)}</h3><div class="meta"><span>تگ: <code>${esc(p.tag||'—')}</code></span><span>کد: <code>${esc(p.code||'—')}</code></span>${p.stock!==''?`<span>موجودی: <code>${esc(p.stock)}</code></span>`:''}</div><span class="count-badge ${badgeCls}">${badgeTxt}</span></div><span class="arrow" aria-hidden="true">${uiIcon('arrow')}</span></button>`;}).join('')||'<p class="empty">کالایی پیدا نشد.</p>';if(found.length>40)$('results').insertAdjacentHTML('beforeend','<p class="hint">۴۰ نتیجه اول؛ عبارت دقیق‌تری وارد کنید.</p>');}
 function needScope(){if(!current)throw Error('ابتدا شرکت، انبار و دوره را انتخاب کنید.');}
-function countModal(pid){if(busy)return;needScope();const p=index.products.get(pid);if(!p)return;selected=pid;entryLimit=3;modal('ثبت شمارش',`<h3>${esc(p.name)}</h3><div class="meta"><span>کد: <code>${esc(p.code||'—')}</code></span><span>تگ: <code>${esc(p.tag||'—')}</code></span></div>${p.stock!==''?`<span class="stock">موجودی سیستم: ${esc(p.stock)}</span>`:''}<div class="total"><span>جمع این دستگاه · نوبت ${fmt(round)}</span><b>${index.total(pid,round)===null?'—':fmt(index.total(pid,round)/1000)}</b></div><div id="stockMatchBox" class="match-box" hidden></div><section class="tag-history"><div class="row"><h2>سوابق شمارش همین تگ</h2><button id="refreshTagHistory" class="plain" type="button">↻ تازه‌سازی</button></div><p id="tagHistoryStatus" class="hint" role="status"></p><div id="tagSharedTotal"></div><div id="entryList"></div></section><label>تعداد جدید برای افزودن به جمع<input id="quantity" class="quantity" inputmode="decimal" autocomplete="off"></label><button id="calcToggle" class="secondary wide">ماشین‌حساب</button><div id="calculator" hidden><div class="calc-screen" id="calcScreen">0</div><div class="calc">${['7','8','9','/','4','5','6','*','1','2','3','-','C','0','.','+','=','←'].map(x=>`<button data-calc="${x}">${x}</button>`).join('')}</div><button id="useCalc" class="secondary wide">انتقال به تعداد</button></div><p id="countError" class="error" hidden></p><button id="saveCount" class="primary wide">ثبت شمارش</button>`);$('saveCount').onclick=guard(saveCount);$('calcToggle').onclick=()=>$('calculator').hidden=!$('calculator').hidden;$('useCalc').onclick=guard(()=>{$('quantity').value=String(Math.round(arithmetic($('calcScreen').textContent)*1000)/1000);$('calculator').hidden=true;updateStockMatchBox(pid);});$('quantity').oninput=()=>updateStockMatchBox(pid);$('refreshTagHistory').onclick=()=>refreshRecent(true);renderEntries();updateStockMatchBox(pid);loadTagHistory(current.id,pid,round);refreshRecent(true);$('quantity').focus();}
+function countModal(pid){if(busy)return;needScope();const p=index.products.get(pid);if(!p)return;selected=pid;entryLimit=3;modal('ثبت شمارش',`<h3>${esc(p.name)}</h3><div class="meta"><span>کد: <code>${esc(p.code||'—')}</code></span><span>تگ: <code>${esc(p.tag||'—')}</code></span></div>${p.stock!==''?`<span class="stock">موجودی سیستم: ${esc(p.stock)}</span>`:''}<div class="total"><span>جمع این دستگاه · نوبت ${fmt(round)}</span><b>${index.total(pid,round)===null?'—':fmt(index.total(pid,round)/1000)}</b></div><div id="stockMatchBox" class="match-box" hidden></div><section class="tag-history"><div class="row"><h2>سوابق شمارش همین تگ</h2><button id="refreshTagHistory" class="plain" type="button">↻ تازه‌سازی</button></div><p id="tagHistoryStatus" class="hint" role="status"></p><div id="tagSharedTotal"></div><div id="entryList"></div></section><label>تعداد جدید برای افزودن به جمع<input id="quantity" class="quantity" inputmode="decimal" autocomplete="off"></label><button id="calcToggle" class="secondary wide">ماشین‌حساب</button><div id="calculator" hidden><div class="calc-screen" id="calcScreen">0</div><div class="calc">${['7','8','9','/','4','5','6','*','1','2','3','-','C','0','.','+','=','←'].map(x=>`<button data-calc="${x}">${x}</button>`).join('')}</div><button id="useCalc" class="secondary wide">انتقال به تعداد</button></div><p id="countError" class="error" hidden></p><button id="saveCount" class="primary wide">ثبت شمارش</button>${p.sourceRow===null?'<button type="button" id="deleteRefProduct" class="danger wide" style="margin-top:8px">🗑 حذف این کالا از لیست انبار</button>':''}`);$('saveCount').onclick=guard(saveCount);if($('deleteRefProduct'))$('deleteRefProduct').onclick=guard(()=>deleteManualProduct(pid));$('calcToggle').onclick=()=>$('calculator').hidden=!$('calculator').hidden;$('useCalc').onclick=guard(()=>{$('quantity').value=String(Math.round(arithmetic($('calcScreen').textContent)*1000)/1000);$('calculator').hidden=true;updateStockMatchBox(pid);});$('quantity').oninput=()=>updateStockMatchBox(pid);$('refreshTagHistory').onclick=()=>refreshRecent(true);renderEntries();updateStockMatchBox(pid);loadTagHistory(current.id,pid,round);refreshRecent(true);$('quantity').focus();}
 function historyKey(sid,pid,r){return 'tag-history:'+sid+':'+r+':'+pid;}
 async function loadTagHistory(sid,pid,r){const key=historyKey(sid,pid,r);if(!historyCache.has(key)){const value=await meta(key);if(value&&!historyCache.has(key))historyCache.set(key,value);}if(current?.id===sid&&selected===pid&&round===r)renderEntries();}
 function renderEntries(){
@@ -133,7 +133,7 @@ function renderEntries(){
 }
 
 async function saveCount(){if(busy||!selected)return;const scopeId=current.id,pid=selected,r=round,n=qty($('quantity').value);if(current.closed)throw Error('این دوره در مرکز بسته است.');busy=true;$('saveCount').disabled=true;try{const now=new Date().toISOString(),e={id:uid(),deviceId,scopeId,productId:pid,round:r,qtyMilli:n,operator:profile.name,createdAt:now,updatedAt:now,revision:1,syncedRevision:0,changes:[],pending:1};const group=await write(['entries'],(tx,done,stop)=>{const store=tx.objectStore('entries'),req=store.index('scopeProductRound').getAll([scopeId,pid,r]);req.onsuccess=()=>{if(req.result.reduce((n,e)=>n+e.qtyMilli,0)+n>MAX){stop(Error('جمع تعداد بیش از حد مجاز است.'));return;}store.add(e);done([...req.result,e]);};});index.replaceGroup(pid,r,group);busy=false;closeModal();$('search').value='';render();whStatsCache.delete(scopeStatsKey(current));periodSnapCache.at=0;const mInfo=discrepancyInfo(pid,r,0);if(mInfo?.match)toast('✓ ثبت شد — فاقد مغایرت (مطابق موجودی سیستم)','ok');else if(mInfo?.hasCount)toast('ثبت شد · '+(mInfo.diffMilli>0?'اضافه +':'کسری -')+fmt(Math.abs(mInfo.diffMilli)/1000)+' نسبت به سیستم');else toast('شمارش روی این دستگاه ذخیره شد.');refreshRecent(true);fastSyncCurrent();}finally{busy=false;if($('saveCount'))$('saveCount').disabled=false;}}
-function editEntry(id){const e=index.entries.get(id);if(!e||busy)return;$('edit-'+id).innerHTML=`<label>تعداد اصلاح‌شده<input id="value-${id}" inputmode="decimal" value="${e.qtyMilli/1000}"></label><button id="correct-${id}" class="primary wide">ذخیرهٔ اصلاح</button>`;$('correct-'+id).onclick=guard(()=>correctEntry(e));}
+function editEntry(id){const e=index.entries.get(id);if(!e||busy)return;$('edit-'+id).innerHTML=`<label>تعداد اصلاح‌شده<input id="value-${id}" inputmode="decimal" value="${e.qtyMilli/1000}"></label><div style="display:flex;gap:8px;margin-top:6px"><button id="correct-${id}" class="primary" style="flex:1">ذخیرهٔ اصلاح</button><button type="button" id="reassign-${id}" style="flex:1">🔄 تغییر کالا</button></div>`;$('correct-'+id).onclick=guard(()=>correctEntry(e));$('reassign-'+id).onclick=guard(()=>reassignEntryModal(e));}
 async function correctEntry(prior){if(busy)return;if(current?.closed)throw Error('این دوره در مرکز بسته است.');const n=qty($('value-'+prior.id).value);busy=true;try{const group=await write(['entries'],(tx,done,stop)=>{const store=tx.objectStore('entries'),r=store.get(prior.id);r.onsuccess=()=>{const e=r.result;if(!e||e.revision!==prior.revision){stop(Error('این ثبت تغییر کرده؛ فرم را دوباره باز کنید.'));return;}const g=store.index('scopeProductRound').getAll([e.scopeId,e.productId,e.round]);g.onsuccess=()=>{if(g.result.reduce((n,x)=>n+x.qtyMilli,0)-e.qtyMilli+n>MAX){stop(Error('جمع تعداد بیش از حد مجاز است.'));return;}const updated={...e,qtyMilli:n,revision:e.revision+1,updatedAt:new Date().toISOString(),pending:1,changes:[...e.changes,{at:new Date().toISOString(),by:profile.name,from:e.qtyMilli,to:n}]};store.put(updated);done(g.result.map(x=>x.id===e.id?updated:x));};};});index.replaceGroup(prior.productId,prior.round,group);busy=false;render();countModal(prior.productId);whStatsCache.delete(scopeStatsKey(current));periodSnapCache.at=0;const mInfo=discrepancyInfo(prior.productId,prior.round,0);if(mInfo?.match)toast('✓ اصلاح شد — فاقد مغایرت (مطابق موجودی سیستم)','ok');else toast('همین ثبت اصلاح شد؛ بقیه ثبت‌ها محفوظ‌اند.');syncAll();}finally{busy=false;}}
 function arithmetic(expr){const s=en(expr).replace(/\s/g,'');if(!/^\d+(?:\.\d+)?(?:[+*/-]\d+(?:\.\d+)?)*$/.test(s))throw Error('عبارت ماشین‌حساب کامل نیست.');const p=s.match(/\d+(?:\.\d+)?|[+*/-]/g).map(x=>/^\d/.test(x)?Number(x):x);for(let i=1;i<p.length-1;)if(p[i]==='*'||p[i]==='/'){p.splice(i-1,3,p[i]==='*'?p[i-1]*p[i+1]:p[i-1]/p[i+1]);i=1;}else i+=2;let n=p[0];for(let i=1;i<p.length;i+=2)n=p[i]==='+'?n+p[i+1]:n-p[i+1];if(!Number.isFinite(n)||n<0)throw Error('حاصل باید معتبر و غیرمنفی باشد.');return n;}
 function manual(){needScope();modal('افزودن کالای خارج از فایل',`<label>نام کالا<input id="manualName" maxlength="500"></label><label>کد (اختیاری)<input id="manualCode" maxlength="100"></label><label>تگ (اختیاری)<input id="manualTag" maxlength="100"></label><button id="saveManual" class="primary wide">افزودن و شمارش</button>`);$('saveManual').onclick=guard(async()=>{if(busy)return;const name=$('manualName').value.trim(),code=$('manualCode').value.trim(),tag=$('manualTag').value.trim();if(!name)throw Error('نام کالا را وارد کنید.');const key=tag?'t:'+ident(tag):code?'c:'+norm(code):'n:'+norm(name);if(index.products.has(key))throw Error('این کالا وجود دارد؛ تگ، کد یا نام آن را جست‌وجو کنید.');if(products.length>=95000)throw Error('حداکثر ۹۵٬۰۰۰ کالا مجاز است.');const p={id:key,key,name,code,tag,stock:'',sourceRow:null};busy=true;$('saveManual').disabled=true;try{const merged=await write(['catalogs','scopes'],(tx,done,stop)=>{const store=tx.objectStore('catalogs'),r=store.get(current.id);r.onsuccess=()=>{const list=r.result?.products||[];if(list.some(x=>x.id===p.id)){stop(Error('این کالا قبلاً اضافه شده است؛ آن را جست‌وجو کنید.'));return;}if(list.length>=95000){stop(Error('حداکثر ۹۵٬۰۰۰ کالا مجاز است.'));return;}const next=[...list,p];store.put({scopeId:current.id,products:next});tx.objectStore('scopes').put({...current,productCount:next.length});done(next);};});products=merged;index.addProduct(p);current.productCount=products.length;busy=false;render();countModal(p.id);}finally{busy=false;if($('saveManual'))$('saveManual').disabled=false;}});}
@@ -1013,4 +1013,147 @@ async function openWarehouseStats(id){
    bindActions();
   }
  }catch{}
+}
+
+
+/* === Delete Reference/Manual Product & Reassign Miscounted Entry === */
+async function deleteManualProduct(pid){
+ if(busy||!current)return;
+ if(current.closed)throw Error('این دوره در مرکز بسته است.');
+ const p=index.products.get(pid);
+ if(!p||p.sourceRow!==null)throw Error('فقط کالاهای اضافه‌شده از مرجع یا دستی قابل حذف هستند.');
+ const entriesForP=[...index.entries.values()].filter(e=>e.productId===pid);
+ const hasActive=entriesForP.some(e=>e.qtyMilli>0);
+ const msg=hasActive
+  ? 'کالای «'+p.name+'» دارای شمارش ثبت‌شده است. با حذف آن، ثبت‌های این گوشی روی این کالا صفر و از لیست انبار پاک می‌شود. ادامه می‌دهید؟'
+  : 'کالای «'+p.name+'» از لیست این انبار حذف شود؟';
+ if(!confirm(msg))return;
+ busy=true;
+ try{
+  const sid=current.id;
+  const now=new Date().toISOString();
+  await write(['entries','catalogs','scopes'],(tx,done)=>{
+   const eStore=tx.objectStore('entries');
+   for(const e of entriesForP){
+    if(e.qtyMilli!==0){
+     eStore.put({...e,qtyMilli:0,revision:(e.revision||1)+1,updatedAt:now,pending:1,changes:[...(e.changes||[]),{at:now,by:profile.name,from:e.qtyMilli,to:0}]});
+    }
+   }
+   const cStore=tx.objectStore('catalogs'),cr=cStore.get(sid);
+   cr.onsuccess=()=>{
+    const nextProds=(cr.result?.products||[]).filter(x=>x.id!==pid);
+    cStore.put({scopeId:sid,products:nextProds});
+    const sStore=tx.objectStore('scopes'),sr=sStore.get(sid);
+    sr.onsuccess=()=>{if(sr.result)sStore.put({...sr.result,productCount:nextProds.length});};
+    done(nextProds);
+   };
+  });
+  const nextProds=(await read('catalogs',sid))?.products||[];
+  const nextEntries=await read('entries',sid,'scopeId');
+  products=nextProds;
+  current.productCount=nextProds.length;
+  index.load(products,nextEntries);
+  selected=null;
+  whStatsCache.delete(scopeStatsKey(current));periodSnapCache.at=0;
+  closeModal();
+  render();
+  toast('کالا از لیست انبار حذف شد.');
+  syncAll();
+ }finally{busy=false;}
+}
+
+function reassignEntryModal(prior){
+ if(busy||!current)return;
+ if(current.closed)throw Error('این دوره در مرکز بسته است.');
+ if(prior.qtyMilli===0)throw Error('این ثبت قبلاً صفر شده است.');
+ const oldP=index.products.get(prior.productId);
+ const refRec=typeof companyReference==='function'?companyReference(current.companyName):null;
+ const refList=refRec?.products||[];
+ modal('تغییر کالای شمارش‌شده',`<p class="hint" style="margin:0 0 8px">انتقال مقدار <strong>${fmt(prior.qtyMilli/1000)}</strong> از کالای «${esc(oldP?.name||'—')}» به کالای درست:</p><input id="reassignSearch" placeholder="جست‌وجوی نام، کد یا تگ کالای درست..." autocomplete="off"><div id="reassignList" class="list" style="max-height:280px;overflow-y:auto;margin-top:10px"></div>`);
+ const renderChoices=q=>{
+  const nq=ident(q||'');
+  const out=[];
+  const seen=new Set();
+  for(const p of products){
+   if(p.id===prior.productId)continue;
+   if(!nq||ident(p.name).includes(nq)||ident(p.code).includes(nq)||ident(p.tag).includes(nq)){
+    seen.add(ident(p.code||p.id));
+    out.push({source:'local',p});
+    if(out.length>=25)break;
+   }
+  }
+  if(out.length<25&&refList.length){
+   for(const r of refList){
+    if(seen.has(ident(r.code||r.id)))continue;
+    if(!nq||ident(r.name).includes(nq)||ident(r.code).includes(nq)||ident(r.tag).includes(nq)){
+     out.push({source:'ref',p:r});
+     if(out.length>=30)break;
+    }
+   }
+  }
+  $('reassignList').innerHTML=out.length?out.map((item,i)=>`<button type="button" class="item" data-reassign-idx="${i}" style="text-align:right;width:100%"><div><strong>${esc(item.p.name)}</strong><small>کد: ${esc(item.p.code||'—')}${item.p.tag?' · تگ: '+esc(item.p.tag):''} ${item.source==='ref'?'(از فایل مرجع)':''}</small></div><span>انتخاب</span></button>`).join(''):'<p class="hint">کالایی پیدا نشد.</p>';
+  $('reassignList').querySelectorAll('[data-reassign-idx]').forEach(btn=>{
+   btn.onclick=guard(async()=>{
+    const item=out[Number(btn.dataset.reassignIdx)];
+    if(!item)return;
+    await executeReassignEntry(prior,item);
+   });
+  });
+ };
+ $('reassignSearch').oninput=()=>renderChoices($('reassignSearch').value);
+ renderChoices('');
+ setTimeout(()=>$('reassignSearch')?.focus(),80);
+}
+
+async function executeReassignEntry(prior,item){
+ if(busy||!current)return;
+ busy=true;
+ try{
+  const sid=current.id;
+  const now=new Date().toISOString();
+  let targetProduct=null;
+  let targetPid='';
+  if(item.source==='local'){
+   targetPid=item.p.id;
+  }else{
+   const ref=item.p;
+   const existing=products.find(x=>x.code&&ref.code&&norm(x.code)===norm(ref.code))||index.products.get(ref.tag?'t:'+ident(ref.tag):'c:'+norm(ref.code));
+   if(existing){targetPid=existing.id;}
+   else{
+    const key=ref.tag?'t:'+ident(ref.tag):'c:'+norm(ref.code);
+    targetProduct={...ref,id:key,key,sourceRow:null,isReference:true,stock:''};
+    targetPid=key;
+   }
+  }
+  if(targetPid===prior.productId)throw Error('کالای انتخاب‌شده با کالای فعلی یکی است.');
+  const newEntry={id:uid(),deviceId,scopeId:sid,productId:targetPid,round:prior.round,qtyMilli:prior.qtyMilli,operator:profile.name,createdAt:now,updatedAt:now,revision:1,syncedRevision:0,changes:[],pending:1};
+  await write(['entries','catalogs','scopes'],(tx,done,stop)=>{
+   const eStore=tx.objectStore('entries'),er=eStore.get(prior.id);
+   er.onsuccess=()=>{
+    const e=er.result;
+    if(!e||e.revision!==prior.revision){stop(Error('این ثبت تغییر کرده؛ دوباره تلاش کنید.'));return;}
+    eStore.put({...e,qtyMilli:0,revision:e.revision+1,updatedAt:now,pending:1,changes:[...(e.changes||[]),{at:now,by:profile.name,from:e.qtyMilli,to:0}]});
+    eStore.add(newEntry);
+    if(targetProduct){
+     const cStore=tx.objectStore('catalogs'),cr=cStore.get(sid);
+     cr.onsuccess=()=>{
+      const nextProds=[...(cr.result?.products||[]),targetProduct];
+      cStore.put({scopeId:sid,products:nextProds});
+      const sStore=tx.objectStore('scopes'),sr=sStore.get(sid);
+      sr.onsuccess=()=>{if(sr.result)sStore.put({...sr.result,productCount:nextProds.length});};
+     };
+    }
+   };
+  });
+  products=(await read('catalogs',sid))?.products||[];
+  const nextEntries=await read('entries',sid,'scopeId');
+  current.productCount=products.length;
+  index.load(products,nextEntries);
+  whStatsCache.delete(scopeStatsKey(current));periodSnapCache.at=0;
+  closeModal();
+  render();
+  countModal(targetPid);
+  toast('شمارش به کالای درست منتقل و ثبت قبلی صفر شد.');
+  syncAll();
+ }finally{busy=false;}
 }
