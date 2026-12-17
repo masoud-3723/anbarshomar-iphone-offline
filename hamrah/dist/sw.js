@@ -1,6 +1,6 @@
 'use strict';
 const VERSION='3.6';
-const MANIFEST_SHA='0a92d46e5c1daaea24852539dbf5ce84a40e3a0d163ef0e5862daf441eea911a';
+const MANIFEST_SHA='de4bb23800de014db15834e94152e239459800dd4c22f1da288559e380da4b55';
 const PREFIX='anbar-hamrah-iphone-'+btoa(self.registration.scope).replace(/[^a-zA-Z0-9]/g,'')+'-';
 const CACHE=PREFIX+MANIFEST_SHA.slice(0,16);
 const ASSETS=["index.html", "style.css", "app.js", "inventory-index.js", "excel-worker.js", "file-save.js", "font.ttf", "offline-setup.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "warehouse.svg", "README-fa.txt", "LICENSES.txt"];
@@ -46,7 +46,7 @@ self.addEventListener('fetch',event=>{
   const cache=await caches.open(CACHE),hit=await cache.match(assetURL(name));
   if(liveFirst&&navigator.onLine!==false){
    try{
-    const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),3500);
+    const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),9000);
     const net=await fetch(assetURL(name),{cache:'no-store',credentials:'same-origin',signal:ctrl.signal});
     clearTimeout(tm);
     if(net&&net.ok&&!net.redirected){cache.put(assetURL(name),net.clone()).catch(()=>{});return net;}

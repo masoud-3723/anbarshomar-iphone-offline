@@ -46,7 +46,7 @@ self.addEventListener('fetch',event=>{
   const cache=await caches.open(CACHE),hit=await cache.match(assetURL(name));
   if(liveFirst&&navigator.onLine!==false){
    try{
-    const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),3500);
+    const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),9000);
     const net=await fetch(assetURL(name),{cache:'no-store',credentials:'same-origin',signal:ctrl.signal});
     clearTimeout(tm);
     if(net&&net.ok&&!net.redirected){cache.put(assetURL(name),net.clone()).catch(()=>{});return net;}
