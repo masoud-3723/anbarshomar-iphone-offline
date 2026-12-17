@@ -919,15 +919,50 @@ async function fetchLiveWhStats(s,force=false){
  };
  const tok=connection()?.token;
  if(tok){
-  for(const r of [1,2,3]){
-   try{
-    const act=await rpc('activity',{scopeId:sid,round:r,recentRevision:-1,deviceId},tok);
-    if(Array.isArray(act?.recent)){
-     live=true;
-     for(const e of act.recent)addCounter(e.productId||e.code||e.name,e.operator,e.id||'',r);
+  const seenPids=new Set();
+  const roundResults=await Promise.all([1,2,3].map(r=>rpc('activity',{scopeId:sid,round:r,recentRevision:-1,deviceId},tok).then(act=>({r,act})).catch(()=>({r,act:null}))));
+  for(const {r,act} of roundResults){
+   const list=Array.isArray(act?.entries)?act.entries:(Array.isArray(act?.recent)?act.recent:null);
+   if(list){
+    live=true;
+    for(const e of list){
+     const pid=e.productId||e.code||e.name;
+     addCounter(pid,e.operator,e.id||'',r);
+     if(e.productId)seenPids.add(e.productId+'|'+r);
     }
-   }catch{}
+   }
   }
+  // Fetch per-operator history for counted items from download snapshot so older counters (not in top 3 recent) appear
+  try{
+   const dl=await rpc('download',{scopeId:sid,snapshot:true},tok);
+   if(Array.isArray(dl?.products)&&dl.products.length)total=Math.max(total,dl.products.length);
+   if(Array.isArray(dl?.entries)){
+    const dlCounted=new Set(dl.entries.map(e=>String(e.productId||''))).size;
+    counted=Math.max(counted,dlCounted);
+    live=true;
+    const pairs=[];
+    const pairKeys=new Set();
+    for(const e of dl.entries){
+     const pid=String(e.productId||'');
+     const r=Number(e.round||1);
+     const pk=pid+'|'+r;
+     if(!pid||pairKeys.has(pk))continue;
+     pairKeys.add(pk);
+     pairs.push({pid,r});
+    }
+    const targets=pairs.slice(0,30);
+    for(let i=0;i<targets.length;i+=5){
+     const batch=targets.slice(i,i+5);
+     const hRes=await Promise.all(batch.map(({pid,r})=>rpc('activity',{scopeId:sid,round:r,recentRevision:-1,productId:pid,historyRevision:-1,deviceId,localEntryIds:[]},tok).then(h=>({pid,r,h})).catch(()=>null)));
+     for(const item of hRes){
+      if(!item?.h?.history?.entries)continue;
+      for(const he of item.h.history.entries){
+       addCounter(he.productId||item.pid,he.operator,he.id||'',item.r);
+      }
+     }
+    }
+   }
+  }catch{}
  }
  if(!String(s.id).startsWith('remote:')){
   for(const r of [1,2,3]){
