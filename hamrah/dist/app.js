@@ -56,7 +56,7 @@ function renderWarehouseHeader(){
  $('warehouseBreadcrumb').textContent='/ '+current.companyName;
  $('warehouseCompany').textContent=current.companyName+' · '+current.periodName;
  $('warehouseName').textContent=current.warehouseName;const whAv=document.querySelector('.warehouse-avatar');if(whAv){const lg=companyLogoUrl({name:current.companyName});whAv.innerHTML=lg?`<img class="warehouse-logo" src="${lg}" alt="${esc(current.companyName)}">`:uiIcon(current.onsite?'onsite':'warehouse');}$('rawPanel').hidden=profile?.role==='worker'&&!!current.central;$('filesTab').textContent=$('rawPanel').hidden?'خروجی اکسل':'فایل و خروجی اکسل';
- $('rawImportControls').hidden=!!products.length;$('resetRawBtn').hidden=!products.length||profile?.role!=='admin'||!!current.closed;
+ $('rawImportControls').hidden=!!products.length;$('resetRawBtn').hidden=!products.length||profile?.role!=='admin'||!!current.closed;if($('stockPanel')){$('stockPanel').hidden=!products.length||profile?.role!=='admin'||!!current.closed;const ws=products.filter(p=>p.stock!==''&&p.stock!==null&&p.stock!==undefined).length;if($('stockStatus'))$('stockStatus').textContent=ws>0?`موجودی سیستم برای ${fmt(ws)} از ${fmt(products.length)} قلم ثبت شده است. با بارگذاری فایل مرور تعدادی جدید، فقط ماندهٔ کالاهای همین انبار به‌روز می‌شود.`:'فقط موجودی کالاهایی که در لیست انبارگردانی همین انبار هستند به‌روز می‌شود؛ ردیف‌های اضافی نادیده گرفته شده و هیچ تگ یا شمارشی تغییر نمی‌کند.';}
  $('startCounting').hidden=!products.length&&!current.onsite;
  $('emptyCatalog').hidden=!!products.length||!!current.onsite;
  $('countTools').hidden=!products.length&&!current.onsite;
@@ -138,6 +138,74 @@ async function correctEntry(prior){if(busy)return;if(current?.closed)throw Error
 function arithmetic(expr){const s=en(expr).replace(/\s/g,'');if(!/^\d+(?:\.\d+)?(?:[+*/-]\d+(?:\.\d+)?)*$/.test(s))throw Error('عبارت ماشین‌حساب کامل نیست.');const p=s.match(/\d+(?:\.\d+)?|[+*/-]/g).map(x=>/^\d/.test(x)?Number(x):x);for(let i=1;i<p.length-1;)if(p[i]==='*'||p[i]==='/'){p.splice(i-1,3,p[i]==='*'?p[i-1]*p[i+1]:p[i-1]/p[i+1]);i=1;}else i+=2;let n=p[0];for(let i=1;i<p.length;i+=2)n=p[i]==='+'?n+p[i+1]:n-p[i+1];if(!Number.isFinite(n)||n<0)throw Error('حاصل باید معتبر و غیرمنفی باشد.');return n;}
 function manual(){needScope();modal('افزودن کالای خارج از فایل',`<label>نام کالا<input id="manualName" maxlength="500"></label><label>کد (اختیاری)<input id="manualCode" maxlength="100"></label><label>تگ (اختیاری)<input id="manualTag" maxlength="100"></label><button id="saveManual" class="primary wide">افزودن و شمارش</button>`);$('saveManual').onclick=guard(async()=>{if(busy)return;const name=$('manualName').value.trim(),code=$('manualCode').value.trim(),tag=$('manualTag').value.trim();if(!name)throw Error('نام کالا را وارد کنید.');const key=tag?'t:'+ident(tag):code?'c:'+norm(code):'n:'+norm(name);if(index.products.has(key))throw Error('این کالا وجود دارد؛ تگ، کد یا نام آن را جست‌وجو کنید.');if(products.length>=95000)throw Error('حداکثر ۹۵٬۰۰۰ کالا مجاز است.');const p={id:key,key,name,code,tag,stock:'',sourceRow:null};busy=true;$('saveManual').disabled=true;try{const merged=await write(['catalogs','scopes'],(tx,done,stop)=>{const store=tx.objectStore('catalogs'),r=store.get(current.id);r.onsuccess=()=>{const list=r.result?.products||[];if(list.some(x=>x.id===p.id)){stop(Error('این کالا قبلاً اضافه شده است؛ آن را جست‌وجو کنید.'));return;}if(list.length>=95000){stop(Error('حداکثر ۹۵٬۰۰۰ کالا مجاز است.'));return;}const next=[...list,p];store.put({scopeId:current.id,products:next});tx.objectStore('scopes').put({...current,productCount:next.length});done(next);};});products=merged;index.addProduct(p);current.productCount=products.length;busy=false;render();countModal(p.id);}finally{busy=false;if($('saveManual'))$('saveManual').disabled=false;}});}
 
+
+async function beginStockImport(){
+ if(profile?.role!=='admin')throw Error('فایل مرور تعدادی را مدیر وارد می‌کند.');
+ if(busy||staged)return;needScope();
+ if(!products.length)throw Error('ابتدا لیست انبارگردانی این انبار را وارد کنید.');
+ const file=$('stockFile')?.files?.[0];
+ if(!file||!/\.(xlsx|csv)$/i.test(file.name))throw Error('فایل XLSX یا CSV را انتخاب کنید.');
+ if(file.size>15*1024*1024)throw Error('حداکثر حجم فایل ۱۵ مگابایت است.');
+ const sid=current.id;busy=true;
+ try{const bytes=await file.arrayBuffer(),view=await excelTask('inspect',{bytes,fileName:file.name},[bytes]);staged={...view,target:'stock',sid};showStockMapping();}
+ catch(e){stopWorker();throw e;}
+ finally{busy=false;}
+}
+function showStockMapping(){
+ const s=staged,m=s.mapping;
+ const findH=(pats)=>s.headings.findIndex(h=>pats.some(p=>norm(h).replace(/[\s_:()-]/g,'')===p))+1;
+ const codeDef=findH(['کدکالا','کد','code'])||m.code||0;
+ const stockDef=findH(['مانده(اصلی)','ماندهاصلی','موجودیسیستم','مانده','موجودی'])||m.stock||0;
+ modal('به‌روزرسانی موجودی سیستم از مرور تعدادی',
+  `<p class="hint">فقط <b>موجودی سیستم</b> برای کالاهای منطبق در لیست انبارگردانی همین انبار به‌روز می‌شود. صفرهای ابتدای کد حفظ و ردیف‌های اضافی نادیده گرفته می‌شوند.</p>`+
+  `<label>برگه<select id="mapSheet">${s.sheets.map(w=>`<option value="${w.id}" ${m.sheetId===w.id?'selected':''}>${esc(w.name)}</option>`).join('')}</select></label>`+
+  `<label>ردیف عنوان<input id="headerRow" type="number" min="1" max="100" value="${m.headerRow}"></label>`+
+  `<div class="mapping"><label>ستون کد کالا<select id="map-stock-code"><option value="">انتخاب نشده</option>${s.headings.map((h,i)=>`<option value="${i+1}" ${codeDef===i+1?'selected':''}>${i+1}: ${esc(h||'بدون عنوان')}</option>`).join('')}</select></label>`+
+  `<label>ستون مانده / موجودی سیستم<select id="map-stock-val"><option value="">انتخاب نشده</option>${s.headings.map((h,i)=>`<option value="${i+1}" ${stockDef===i+1?'selected':''}>${i+1}: ${esc(h||'بدون عنوان')}</option>`).join('')}</select></label></div>`+
+  `<div id="stockPreviewSummary" class="match-box" style="margin:8px 0"></div>`+
+  `<div class="preview"><table>${s.rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')}</table></div>`+
+  `<button id="confirmStockMerge" type="button" class="primary wide">تأیید و به‌روزرسانی موجودی سیستم</button>`
+ );
+ let latestParsed=null;
+ const computePreview=guard(async()=>{
+  const cCol=Number($('map-stock-code').value),vCol=Number($('map-stock-val').value),box=$('stockPreviewSummary');
+  if(!cCol||!vCol){box.className='match-box diff';box.textContent='لطفاً ستون «کد کالا» و «مانده (اصلی)» را انتخاب کنید.';$('confirmStockMerge').disabled=true;latestParsed=null;return;}
+  const res=await excelTask('parseStock',{sheetId:Number($('mapSheet').value),headerRow:Number($('headerRow').value),code:cCol,stock:vCol});
+  const stockMap=new Map();for(const it of res.items)stockMap.set(it.key,it.stock);
+  let matched=0,unmatchedInv=0;for(const p of products){const k=p.code?norm(p.code):'';if(k&&stockMap.has(k))matched++;else unmatchedInv++;}
+  const invCodes=new Set(products.map(p=>p.code?norm(p.code):'').filter(Boolean));
+  let extra=0;for(const k of stockMap.keys())if(!invCodes.has(k))extra++;
+  latestParsed={stockMap,matched,extra,unmatchedInv,dupCount:res.dupCount};
+  box.className=matched?'match-box ok':'match-box diff';
+  box.textContent=`از ${fmt(stockMap.size)} ردیف مرور تعدادی: ${fmt(matched)} قلم منطبق در انبار به‌روز می‌شود · ${fmt(extra)} ردیف اضافی نادیده گرفته می‌شود · ${fmt(unmatchedInv)} قلم انبار بدون معادل`+(res.dupCount?` · (${fmt(res.dupCount)} کد تکراری)`:'');
+  $('confirmStockMerge').disabled=matched===0;
+ });
+ computePreview();
+ const reload=guard(async(sheetId,headerRow)=>{if(busy)return;busy=true;$('confirmStockMerge').disabled=true;try{const view=await excelTask('preview',{sheetId,headerRow});staged={...view,target:'stock',sid:s.sid};showStockMapping();}finally{busy=false;}});
+ $('mapSheet').onchange=()=>reload(Number($('mapSheet').value),1);
+ $('headerRow').onchange=()=>{const r=Number($('headerRow').value);if(Number.isInteger(r)&&r>0&&r<=100)reload(Number($('mapSheet').value),r);};
+ $('map-stock-code').onchange=computePreview;
+ $('map-stock-val').onchange=computePreview;
+ $('confirmStockMerge').onclick=guard(async()=>{
+  if(!latestParsed||!latestParsed.matched)throw Error('هیچ کالای منطبقی پیدا نشد.');
+  busy=true;$('confirmStockMerge').disabled=true;
+  try{
+   const sid=s.sid,stockMap=latestParsed.stockMap;
+   const updated=await write(['catalogs'],(tx,done)=>{
+    const store=tx.objectStore('catalogs'),req=store.get(sid);
+    req.onsuccess=()=>{
+     const list=req.result?.products||[];
+     const next=list.map(p=>{const k=p.code?norm(p.code):'';return k&&stockMap.has(k)?{...p,stock:stockMap.get(k)}:p;});
+     store.put({scopeId:sid,products:next});done(next);
+    };
+   },60000);
+   products=updated;index.rebuild(products,await read('entries',sid,'scopeId'));
+   staged=null;stopWorker();if($('stockFile'))$('stockFile').value='';
+   busy=false;closeModal();render();
+   toast(`موجودی سیستم برای ${fmt(latestParsed.matched)} قلم کالا به‌روزرسانی شد؛ شمارش‌ها و تگ‌ها دست‌نخورده ماندند.`);
+  }finally{busy=false;if($('confirmStockMerge'))$('confirmStockMerge').disabled=false;}
+ });
+}
 async function beginImport(){if(current?.central&&profile?.role!=='admin')throw Error('فایل مشترک را مدیر وارد می‌کند.');if(busy||staged)return;needScope();if(products.length)throw Error('برای حفظ شمارش‌ها، فایل این انبار قابل جایگزینی نیست؛ انبار یا عنوان شمارش دیگری بسازید.');const file=$('rawFile').files[0];if(!file||!/\.(xlsx|csv)$/i.test(file.name))throw Error('فایل XLSX یا CSV را انتخاب کنید.');if(file.size>15*1024*1024)throw Error('حداکثر حجم فایل خام ۱۵ مگابایت است.');const sid=current.id;busy=true;try{const bytes=await file.arrayBuffer(),view=await excelTask('inspect',{bytes,fileName:file.name},[bytes]);staged={...view,target:'local',sid};showMapping();}catch(e){stopWorker();throw e;}finally{busy=false;}}
 function showMapping(){const s=staged,m=s.mapping;modal(s.target==='reference'?'ستون‌های فایل مرجع':'تأیید ستون‌های اکسل',`<p class="hint">${s.target==='reference'?'کد و نام کالا الزامی است؛ تگ اختیاری است.':'نام کالا الزامی است؛ کد، تگ و موجودی سیستم را بررسی کنید.'} صفرهای ابتدای کد حفظ می‌شوند.</p><label>برگه<select id="mapSheet">${s.sheets.map(w=>`<option value="${w.id}" ${m.sheetId===w.id?'selected':''}>${esc(w.name)}</option>`).join('')}</select></label><label>ردیف عنوان<input id="headerRow" type="number" min="1" max="100" value="${m.headerRow}"></label><div class="mapping">${[['name','نام کالا'],['code','کد کالا'],['tag','شماره تگ'],...(s.target==='reference'?[]:[['stock','موجودی سیستم']])].map(([key,label])=>`<label>${label}<select id="map-${key}"><option value="">انتخاب نشده</option>${s.headings.map((h,i)=>`<option value="${i+1}" ${m[key]===i+1?'selected':''}>${i+1}: ${esc(h||'بدون عنوان')}</option>`).join('')}</select></label>`).join('')}</div><div class="preview"><table>${s.rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')}</table></div><button id="confirmImport" class="primary wide">تأیید و ورود کالاها</button>`);const update=guard(async(sheetId,headerRow)=>{if(busy)return;busy=true;$('confirmImport').disabled=true;try{const view=await excelTask('preview',{sheetId,headerRow});staged={...view,target:s.target,sid:s.sid,companyName:s.companyName};showMapping();}finally{busy=false;}});$('mapSheet').onchange=()=>update(Number($('mapSheet').value),1);$('headerRow').onchange=()=>{const r=Number($('headerRow').value);if(Number.isInteger(r)&&r>0&&r<=100)update(Number($('mapSheet').value),r);};$('confirmImport').onclick=guard(commitImport);}
 async function commitImport(){if(busy)return;const s=staged,m={sheetId:Number($('mapSheet').value),headerRow:Number($('headerRow').value)};for(const k of ['name','code','tag','stock'])m[k]=$('map-'+k)?.value?Number($('map-'+k).value):null;const cols=Object.values(m).slice(2).filter(Boolean);if(!m.name||new Set(cols).size!==cols.length)throw Error('ستون نام کالا و ستون‌های جداگانه را مشخص کنید.');busy=true;$('confirmImport').disabled=true;try{if(s.target==='reference'){await commitReferenceImport(s,m);return;}const value=await excelTask('parse',m);await write(['scopes','catalogs','raw'],(tx,done,stop)=>{const req=tx.objectStore('catalogs').get(s.sid);req.onsuccess=()=>{if(req.result?.products?.length){stop(Error('فایل قبلاً وارد شده است.'));return;}const local=scopes.find(x=>x.id===s.sid);tx.objectStore('catalogs').put({scopeId:s.sid,products:value.products});tx.objectStore('raw').put({scopeId:s.sid,...value.raw});tx.objectStore('scopes').put({...local,fileName:value.raw.fileName,productCount:value.products.length});};},60000);staged=null;stopWorker();busy=false;closeModal();await refreshScopes(s.target==='local'?s.sid:undefined);renderCompanies();toast('فایل خام با موفقیت وارد شد.');queueMicrotask(syncAll);}finally{busy=false;if($('confirmImport'))$('confirmImport').disabled=false;}}
@@ -386,7 +454,7 @@ async function init(){
   }finally{busy=false;if($('resetRawBtn'))$('resetRawBtn').disabled=false;}
  });
  $('logout').onclick=()=>{if(busy){toast('ابتدا عملیات فایل را تمام کنید.');return;}profile=null;remote=null;current=null;homeCompany='';pendingWorkerSecret='';centerReachable=false;$('loginAdmin').checked=false;$('loginAdmin').onchange();$('workerCode').textContent='';$('workspace').hidden=true;$('login').hidden=false;$('connectionStatus').textContent='حافظهٔ گوشی';};
- $('companySelect').onchange=guard(async()=>{renderScopeOptions();await selectScope('');});$('localScope').onchange=guard(async()=>{const prior=current?.id||'';try{await selectScope($('localScope').value);}catch(e){renderScopeOptions(prior);throw e;}});$('round').onchange=()=>{round=Number($('round').value);render();refreshRecent();};$('search').oninput=()=>{cancelAnimationFrame(searchFrame);searchFrame=requestAnimationFrame(renderSearch);};$('searchMode').onchange=()=>{const mode=$('searchMode').value;$('search').placeholder=mode==='tag'?'شماره تگ…':mode==='code'?'کد کالا…':'نام کالا…';$('search').inputMode=mode==='tag'?'numeric':'text';renderSearch();};$('search').inputMode='numeric';$('manualBtn').onclick=guard(additionMenu);$('newLocal').onclick=newLocal;$('importRaw').onclick=guard(()=>beginImport('local'));$('exportLocal').onclick=guard(()=>exportExcel(false));$('exportCentral').onclick=guard(()=>exportExcel(true));$('exportPacket').onclick=guard(packetExport);$('centerLogin').onclick=connect;$('syncNow').onclick=guard(async()=>{if(!connection()?.token){connect();return;}refreshRecent(true);await syncAll();});
+ $('companySelect').onchange=guard(async()=>{renderScopeOptions();await selectScope('');});$('localScope').onchange=guard(async()=>{const prior=current?.id||'';try{await selectScope($('localScope').value);}catch(e){renderScopeOptions(prior);throw e;}});$('round').onchange=()=>{round=Number($('round').value);render();refreshRecent();};$('search').oninput=()=>{cancelAnimationFrame(searchFrame);searchFrame=requestAnimationFrame(renderSearch);};$('searchMode').onchange=()=>{const mode=$('searchMode').value;$('search').placeholder=mode==='tag'?'شماره تگ…':mode==='code'?'کد کالا…':'نام کالا…';$('search').inputMode=mode==='tag'?'numeric':'text';renderSearch();};$('search').inputMode='numeric';$('manualBtn').onclick=guard(additionMenu);$('newLocal').onclick=newLocal;$('importRaw').onclick=guard(()=>beginImport('local'));if($('importStock'))$('importStock').onclick=guard(beginStockImport);$('exportLocal').onclick=guard(()=>exportExcel(false));$('exportCentral').onclick=guard(()=>exportExcel(true));$('exportPacket').onclick=guard(packetExport);$('centerLogin').onclick=connect;$('syncNow').onclick=guard(async()=>{if(!connection()?.token){connect();return;}refreshRecent(true);await syncAll();});
  $('adminCompany').onchange=renderAdminLists;$('addCompany').onclick=guard(addCompany);$('addWarehouse').onclick=newLocal;$('useAdminWarehouse').onclick=guard(async()=>{const id=$('adminWarehouse').value;if(!id)throw Error('انبار را انتخاب کنید.');await selectScope(id);showTab('files');});$('showWorkerCode').onclick=guard(async()=>{$('workerCode').textContent=(await rpc('workerCode')).code;});$('importPacket').onclick=guard(packetImport);$('chooseDestination').onclick=guard(chooseDestination);
  document.body.addEventListener('click',guard(async e=>{const pick=e.target.closest('[data-pick]'),edit=e.target.closest('[data-edit]'),calc=e.target.closest('[data-calc]');const whStats=e.target.closest('[data-wh-stats]');if(whStats){e.preventDefault();e.stopPropagation();await openWarehouseStats(whStats.dataset.whStats);return;}const company=e.target.closest('[data-company]'),wh=e.target.closest('[data-open-warehouse]');if(company){homeCompany=company.dataset.company;$('companySelect').value=homeCompany;$('adminCompany').value=homeCompany;renderScopeOptions();renderAdminLists();showTab('home');}if(wh)await openWarehouse(wh.dataset.openWarehouse);if(e.target.closest('[data-home-companies]'))goHome();if(e.target.closest('[data-home-new]'))newLocal();if(e.target.closest('[data-home-add-company]'))await addCompany();if(pick){const pid=await ensureRecentProduct(pick.dataset.pick);countModal(pid||pick.dataset.pick);}if(edit)editEntry(edit.dataset.edit);if(calc){const v=calc.dataset.calc,s=$('calcScreen').textContent;$('calcScreen').textContent=v==='C'?'0':v==='←'?s.slice(0,-1)||'0':v==='='?String(Math.round(arithmetic(s)*1000)/1000):s==='0'&&/\d/.test(v)?v:s+v;}}));
  document.body.addEventListener('toggle',e=>{if(e.target.matches?.('[data-reference-company]')){const n=norm(e.target.dataset.referenceCompany);e.target.open?referencePanelsOpen.add(n):referencePanelsOpen.delete(n);}},true);

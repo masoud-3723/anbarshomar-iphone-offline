@@ -6710,8 +6710,8 @@ const norm=s=>en(s).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\u20
 const ident=s=>en(s).replace(/[\u200c\u200e\u200f\u061c\s]/g,'');
 const numberFormat=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3});const fmt=n=>numberFormat.format(n);
 function uid(){if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');}
-function cellText(cell,isIdentifier=false){let v=cell?.value;if(v&&typeof v==='object')v=v.result??v.text??(v.richText?v.richText.map(x=>x.text).join(''):'');if(v===null||v===undefined)return '';if(isIdentifier&&typeof v==='number'){if(!Number.isSafeInteger(v))throw Error('کد یا تگ عددی نامعتبر است؛ ستون مربوطه را در اکسل به متن تبدیل کنید.');const f=(cell.numFmt||'').trim();if(/^0{2,}$/.test(f))return String(v).padStart(f.length,'0');}return String(v).trim();}
-function headingScore(x,kind){const s=norm(x).replace(/[\s_:()-]/g,'');const names={name:['نامکالا','عنوانکالا','شرحکالا','ناممحصول','شرحمحصول','نام','عنوان','شرح','itemname','productname','description'],code:['کدکالا','کدمحصول','کد','شناسهکالا','itemcode','productcode','sku'],tag:['شمارهتگ','تگ','شمارهبرچسب','tag','tagno'],stock:['موجودیسیستم','موجودی','موجودیانبار','stock','systemstock']};if(names[kind].includes(s))return 20;return names[kind].some(n=>n.length>=5&&s.includes(n))?10:0;}
+function cellText(cell,isIdentifier=false){let v=cell?.value;if(v&&typeof v==='object')v=v.result??v.text??(v.richText?v.richText.map(x=>x.text).join(''):'');if(v===null||v===undefined)return '';if(isIdentifier&&typeof v==='number'){if(!Number.isSafeInteger(v))throw Error('کد یا تگ عددی نامعتبر است؛ ستون مربوطه را در اکسل به متن تبدیل کنید.');const f=(cell.numFmt||'').trim();if(/^0{2,}$/.test(f))return String(v).padStart(f.length,'0');}return String(v).replace(/[\u200e\u200f\u202a-\u202e\ufeff]/g,'').trim();}
+function headingScore(x,kind){const s=norm(x).replace(/[\s_:()-]/g,'');const names={name:['نامکالا','عنوانکالا','شرحکالا','ناممحصول','شرحمحصول','نام','عنوان','شرح','itemname','productname','description'],code:['کدکالا','کدمحصول','کد','شناسهکالا','itemcode','productcode','sku'],tag:['شمارهتگ','تگ','شمارهبرچسب','tag','tagno'],stock:['مانده(اصلی)','مانده‌اصلی','ماندهاصلی','موجودیسیستم','موجودی','موجودیانبار','مانده','stock','systemstock','balance']};if(names[kind].includes(s))return 20;return names[kind].some(n=>n.length>=5&&s.includes(n))?10:0;}
 function guessSheet(book){let best=null;for(const ws of book.worksheets)for(let r=1;r<=Math.min(25,ws.rowCount);r++){const guess=guessColumns(ws,r),score=Object.entries(guess).reduce((n,[kind,c])=>n+(c?headingScore(cellText(ws.getRow(r).getCell(c)),kind):0),0);if(guess.name&&(!best||score>best.score))best={sheetId:ws.id,headerRow:r,...guess,score};}return best||{sheetId:book.worksheets[0]?.id,headerRow:1,name:1,code:null,tag:null,stock:null};}
 function guessColumns(ws,r){const out={};for(const kind of ['name','code','tag','stock']){let best=0,col=null,ambiguous=false;for(let c=1;c<=Math.min(ws.columnCount,100);c++){const s=headingScore(cellText(ws.getRow(r).getCell(c)),kind);if(s>best){best=s;col=c;ambiguous=false;}else if(s&&s===best)ambiguous=true;}out[kind]=ambiguous?null:col;}return out;}
 function parseProducts(ws,mapping){const out=[],seen=new Map();ws.eachRow({includeEmpty:false},(row,r)=>{if(r<=mapping.headerRow)return;const name=cellText(row.getCell(mapping.name)),code=mapping.code?cellText(row.getCell(mapping.code),true):'',tag=mapping.tag?cellText(row.getCell(mapping.tag),true):'';if(!name&&!code&&!tag)return;if(!name)throw Error(`نام کالا در ردیف ${r} خالی است؛ هیچ کالایی وارد نشد.`);if(name.length>500||code.length>100||tag.length>100)throw Error(`متن ردیف ${r} بیش از حد طولانی است.`);const key=tag?'t:'+ident(tag):code?'c:'+norm(code):'n:'+norm(name);if(seen.has(key))throw Error(`شناسهٔ تکراری در ردیف‌های ${seen.get(key)} و ${r}. برای هر ردیف، تگ یکتا یا کد یکتا لازم است.`);seen.set(key,r);out.push({id:uid(),key,name,code,tag,stock:mapping.stock?cellText(row.getCell(mapping.stock)):'',sourceRow:r});if(out.length>95000)throw Error('حداکثر ۹۵٬۰۰۰ ردیف کالا مجاز است.');});if(!out.length)throw Error('کالایی در ستون‌های انتخاب‌شده پیدا نشد.');return out;}
@@ -6839,6 +6839,26 @@ async function task(type,data){
   const rows=parseProducts(staged.book.getWorksheet(data.sheetId),data),seen=new Set();
   const products=rows.map(p=>{if(!p.code)throw Error('کد کالا در ردیف '+p.sourceRow+' خالی است.');if(p.name.length>250)throw Error('نام کالا در ردیف '+p.sourceRow+' بیش از ۲۵۰ نویسه است.');const key='c:'+norm(p.code);if(seen.has(key))throw Error('کد تکراری در فایل مرجع: '+p.code);seen.add(key);return {...p,id:key,key,stock:'',sourceRow:null};});
   return {products,fileName:staged.fileName};
+ }
+ if(type==='parseStock'){
+  if(!staged)throw Error('فایل مرور تعدادی را دوباره انتخاب کنید.');
+  if(!data.code||!data.stock)throw Error('ستون کد کالا و مانده (اصلی) الزامی است.');
+  const ws=staged.book.getWorksheet(data.sheetId);if(!ws)throw Error('برگه پیدا نشد.');
+  const items=[],seen=new Set();let dupCount=0;
+  ws.eachRow({includeEmpty:false},(row,r)=>{
+   if(r<=data.headerRow)return;
+   const code=cellText(row.getCell(data.code),true);
+   if(!code)return;
+   const rawStock=cellText(row.getCell(data.stock));
+   const s=en(rawStock).replace(/٫/g,'.').replace(/[٬,\s]/g,'').trim();
+   let stock='';
+   if(s){const n=Number(s);if(Number.isFinite(n))stock=Number.isInteger(n)?String(n):String(Number(n.toFixed(3)));}
+   const k=norm(code);
+   if(seen.has(k))dupCount++;
+   seen.set(k);
+   items.push({code,key:k,stock});
+  });
+  return {items,dupCount,fileName:staged.fileName};
  }
  if(type==='parse'){if(!staged)throw Error('فایل را دوباره انتخاب کنید.');const products=parseProducts(staged.book.getWorksheet(data.sheetId),data);for(const p of products)p.id=p.key;return {products,raw:{bytes:staged.bytes,fileName:staged.fileName,mapping:data,importedAt:new Date().toISOString()}};}
  if(type==='export'){staged=null;excel();const result=await buildExcel(data);return new Uint8Array(result).buffer;}
