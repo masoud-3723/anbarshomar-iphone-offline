@@ -327,3 +327,6 @@ button.primary{background:#164c43!important;border-color:#164c43!important;color
 .round-pick-btn{width:100%;min-height:52px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;border:1px solid #cde0ec;background:#f8fbfd;color:#102b48}
 .round-pick-btn.r1{background:#164c43;border-color:#164c43;color:#fff}
 .round-pick-btn small{font-size:12px;font-weight:500;opacity:.85}
+
+.modal-toast{margin:0 0 12px;padding:10px 13px;border-radius:11px;background:#fff1ee;color:#a03b2d;border:1px solid #f2cfc8;font-size:12px;line-height:1.7}
+.modal-toast.ok{background:#eaf7f2;color:#156f49;border-color:#bfe8d5}
